@@ -20447,7 +20447,10 @@
         return false;
       }
       const now = Date.now();
-      if (!showFeedback && window._lastScheduleInfoFetchAt && (now - window._lastScheduleInfoFetchAt) < 15000) {
+      const SCHED_INFO_TTL_MS = 4 * 60 * 60 * 1000; // 4 jam TTL (perubahan tetap masuk instan via Realtime)
+      const savedTs = Number(safeStorage.getItem('SE_SCHED_INFO_LAST_TS') || 0);
+      const hasLocalNotes = Boolean(state.scheduleInfoNotes && (state.scheduleInfoNotes.oilman || state.scheduleInfoNotes.washingman));
+      if (!showFeedback && hasLocalNotes && ((window._lastScheduleInfoFetchAt && (now - window._lastScheduleInfoFetchAt) < 15000) || (savedTs > 0 && (now - savedTs) < SCHED_INFO_TTL_MS))) {
         return true;
       }
       window._lastScheduleInfoFetchAt = now;
@@ -20464,6 +20467,7 @@
           }
           return false;
         }
+        try { safeStorage.setItem('SE_SCHED_INFO_LAST_TS', String(Date.now())); } catch (eTs) { }
         if (Array.isArray(data) && data.length > 0) {
           _applyScheduleInfoRows(data);
         } else if (state.activeTab === 'master-data' && state.masterActiveSection === 'schedule-info') {
@@ -22717,17 +22721,29 @@
               .filter(f => f && typeof f === 'string' && (f.startsWith('http://') || f.startsWith('https://'))),
             created_at: snapshotRecord.created_at
           };
-          // Kolom washing_round hanya ada pada job_history_wt (hindari 4xx/retry pada job_history_lt)
-          if (isWtHist) {
+          // Kolom washing_round hanya ada pada job_history_wt (hindari 4xx/retry berulang pada Log Ingestion)
+          if (isWtHist && !window._supaHistMissingWashingRound) {
             histPayload.washing_round = snapshotRecord.washing_round || snapshotRecord.washingRound || (cleanBaseId.includes('-W2') ? 2 : 1);
+          }
+          if (window._supaHistMissingHmCols) {
+            delete histPayload.hm_start;
+            delete histPayload.hm_end;
           }
 
           // Upsert dengan Primary Key 'id' (karena kolom redundan job_id dihapus sesuai permintaan)
           let { error } = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
           if (error && (/washing_round/i.test(error.message || '') || error.code === '42703' || error.code === 'PGRST204')) {
+            if (/washing_round/i.test(error.message || '')) window._supaHistMissingWashingRound = true;
             delete histPayload.washing_round;
             const resNoRound = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
             if (!resNoRound.error) error = null;
+          }
+          if (error && (/hm_start/i.test(error.message || '') || /hm_end/i.test(error.message || '') || error.code === '42703' || error.code === 'PGRST204')) {
+            window._supaHistMissingHmCols = true;
+            delete histPayload.hm_start;
+            delete histPayload.hm_end;
+            const resFallback = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
+            if (!resFallback.error) error = null;
           }
           if (error) {
             // Kompatibilitas jika constraint database masih menggunakan job_id
@@ -22740,12 +22756,6 @@
               const resUpdate = await state.supabaseClient.from(targetHistTable).update(histPayload).or(`id.eq.${cleanId},job_id.eq.${cleanId},id.eq.${cleanBaseId},job_id.eq.${cleanBaseId}`);
               if (!resUpdate.error) error = null;
             }
-          }
-          if (error && (/hm_start/i.test(error.message || '') || /hm_end/i.test(error.message || '') || error.code === '42703' || error.code === 'PGRST204')) {
-            delete histPayload.hm_start;
-            delete histPayload.hm_end;
-            const resFallback = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
-            if (!resFallback.error) error = null;
           }
           if (error && (error.code === 'PGRST205' || error.code === '42P01')) {
             // Fallback jika database belum migrasi ke tabel split
@@ -31589,18 +31599,20 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
             console.error('[Supabase Upsert Cluster LT Error]', supaErr);
           }
         }
-        // Sinkronkan cluster unit di Master Armada jika unit tersebut ada
+        // Sinkronkan cluster unit di Master Armada dalam 1 batch query (hemat Log Ingestion)
         const unitsInCluster = value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+        const updatedLtArmadaIds = [];
         (state.masterArmada || []).forEach(a => {
           if (a.typeUnit === 'Lubetruck' || (a.unit && a.unit.toUpperCase().startsWith('LT'))) {
             if (unitsInCluster.includes(a.unit.toUpperCase()) && a.cluster !== cluster) {
               a.cluster = cluster;
-              if (state.supabaseClient) {
-                state.supabaseClient.from('master_armada').update({ cluster: cluster }).eq('id', a.id).catch(() => { });
-              }
+              if (a.id) updatedLtArmadaIds.push(a.id);
             }
           }
         });
+        if (state.supabaseClient && updatedLtArmadaIds.length > 0) {
+          state.supabaseClient.from('master_armada').update({ cluster: cluster }).in('id', updatedLtArmadaIds).catch(() => { });
+        }
         safeStorage.setItem('SE_MASTER_ARMADA', JSON.stringify(state.masterArmada));
         if (typeof notifyDataChanged === 'function') notifyDataChanged();
         toggleModal('modal-edit-cluster-lt', false);
@@ -31670,18 +31682,20 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
             console.error('[Supabase Upsert Cluster WT Error]', supaErr);
           }
         }
-        // Sinkronkan cluster unit di Master Armada jika unit tersebut ada
+        // Sinkronkan cluster unit di Master Armada dalam 1 batch query (hemat Log Ingestion)
         const unitsInCluster = value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+        const updatedWtArmadaIds = [];
         (state.masterArmada || []).forEach(a => {
           if (a.typeUnit === 'Water Truck' || (a.unit && a.unit.toUpperCase().startsWith('WT'))) {
             if (unitsInCluster.includes(a.unit.toUpperCase()) && a.cluster !== cluster) {
               a.cluster = cluster;
-              if (state.supabaseClient) {
-                state.supabaseClient.from('master_armada').update({ cluster: cluster }).eq('id', a.id).catch(() => { });
-              }
+              if (a.id) updatedWtArmadaIds.push(a.id);
             }
           }
         });
+        if (state.supabaseClient && updatedWtArmadaIds.length > 0) {
+          state.supabaseClient.from('master_armada').update({ cluster: cluster }).in('id', updatedWtArmadaIds).catch(() => { });
+        }
         safeStorage.setItem('SE_MASTER_ARMADA', JSON.stringify(state.masterArmada));
         if (typeof notifyDataChanged === 'function') notifyDataChanged();
         toggleModal('modal-edit-cluster-wt', false);
@@ -32640,15 +32654,16 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
         return true;
       }
 
-      // Cek Cache / Fingerprint Server agar reload cepat & hemat Log Ingestion
+      // Cek Cache TTL Murni (4 jam) terlebih dahulu agar reload web 0 request & super hemat Log Ingestion
+      const ROSTER_TTL_MS = 4 * 60 * 60 * 1000;
       let pendingRosterFp = null;
       if (isScheduleWindowMode) {
         const hasTodayInMem = Array.isArray(state.masterRoster) && state.masterRoster.some(r => r && String(r.tanggal || '').split('T')[0] === todayRefStr);
         const savedScope = safeStorage.getItem('SE_MASTER_ROSTER_SCOPE') || '';
-        const lastSchedCheckTs = Number(safeStorage.getItem('SE_MASTER_ROSTER_SCHED_CHECK_TS') || 0);
+        const lastSchedCheckTs = Number(safeStorage.getItem('SE_MASTER_ROSTER_SCHED_CHECK_TS') || safeStorage.getItem('SE_MASTER_ROSTER_TS') || 0);
         const hasValidLocalScope = (savedScope === schedScopeKey || savedScope === 'active_30d' || savedScope === 'active_30d_truncated' || savedScope === 'full' || savedScope === 'full_truncated');
-        if (!force && hasTodayInMem && hasValidLocalScope && (Date.now() - lastSchedCheckTs < 10 * 60 * 1000)) {
-          console.log('[Supabase Roster Cache OK] Window jadwal ±3 hari fresh di lokal (0 request):', state.masterRoster.length, 'baris');
+        if (!force && hasTodayInMem && hasValidLocalScope && (Date.now() - lastSchedCheckTs < ROSTER_TTL_MS)) {
+          console.log('[Supabase Roster TTL OK] Window jadwal ±3 hari fresh di lokal (0 request):', state.masterRoster.length, 'baris');
           return true;
         }
         if (typeof checkSupabaseTableFingerprint === 'function') {
@@ -32666,8 +32681,14 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
         }
       } else if (!periodFilter || isActiveWindowMode) {
         const savedScope = safeStorage.getItem('SE_MASTER_ROSTER_SCOPE') || '';
+        const lastActiveTs = Number(safeStorage.getItem('SE_MASTER_ROSTER_TS') || 0);
         const hasCachedRoster = Array.isArray(state.masterRoster) && state.masterRoster.length > 0 &&
           (state._isRosterFullyLoaded || (isActiveWindowMode && savedScope === 'active_30d') || (!periodFilter && savedScope === 'full'));
+        if (!force && hasCachedRoster && lastActiveTs > 0 && (Date.now() - lastActiveTs < ROSTER_TTL_MS)) {
+          state._isRosterFullyLoaded = true;
+          console.log('[Supabase Roster TTL OK] Master Roster fresh di lokal (0 request):', state.masterRoster.length, 'baris');
+          return true;
+        }
         const fpKey = isActiveWindowMode ? 'SE_MASTER_ROSTER_ACTIVE_FP' : 'SE_MASTER_ROSTER_FP';
         if (typeof checkSupabaseTableFingerprint === 'function') {
           const fp = await checkSupabaseTableFingerprint(fpKey, [{
@@ -32677,6 +32698,7 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
           }]);
           if (fp.ok) pendingRosterFp = { key: fpKey, sig: fp.signature };
           if (!force && hasCachedRoster && fp.ok && fp.match) {
+            try { safeStorage.setItem('SE_MASTER_ROSTER_TS', String(Date.now())); } catch (eTs) { }
             state._isRosterFullyLoaded = true;
             console.log('[Supabase Fingerprint OK] Master Roster masih identik dengan server:', state.masterRoster.length, 'baris');
             return true;
@@ -49229,13 +49251,23 @@ Keterangan : ${keterangan}`;
         }
       }
 
-      // Cek Fingerprint Server (Count + Max updated_at) untuk mencegah unit tertinggal saat ada edit/tambah/hapus offline
+      // TTL Cache 6 Jam Murni (0 HTTP request & 0 Log Ingestion saat buka/reload web; force=true untuk Sync Manual)
       const MASTER_UNITS_CACHE_VER = 'v4_cluster_sync';
+      const MASTER_UNITS_TTL_MS = 6 * 60 * 60 * 1000;
+      const lastUnitsTs = Number(safeStorage.getItem('SE_MASTER_UNITS_TS') || 0);
+      if (!force && safeStorage.getItem('SE_MASTER_UNITS_VER') === MASTER_UNITS_CACHE_VER && Array.isArray(state.masterUnits) && state.masterUnits.length > 0 && lastUnitsTs > 0 && (Date.now() - lastUnitsTs < MASTER_UNITS_TTL_MS)) {
+        state._unitsLoadedFromSupabase = true;
+        console.log('[Supabase TTL OK] Master Units fresh di lokal (0 request):', state.masterUnits.length, 'unit');
+        return true;
+      }
+
+      // Cek Fingerprint Server hanya bila TTL habis (atau force=false saat cache kedaluwarsa)
       let pendingUnitsFp = null;
-      if (typeof checkSupabaseTableFingerprint === 'function') {
+      if (!force && typeof checkSupabaseTableFingerprint === 'function') {
         const fp = await checkSupabaseTableFingerprint('SE_MASTER_UNITS_FP', [{ table: 'master_units', tsCol: 'updated_at' }]);
         if (fp.ok) pendingUnitsFp = fp.signature;
-        if (!force && safeStorage.getItem('SE_MASTER_UNITS_VER') === MASTER_UNITS_CACHE_VER && Array.isArray(state.masterUnits) && state.masterUnits.length > 0 && fp.ok && fp.match) {
+        if (safeStorage.getItem('SE_MASTER_UNITS_VER') === MASTER_UNITS_CACHE_VER && Array.isArray(state.masterUnits) && state.masterUnits.length > 0 && fp.ok && fp.match) {
+          try { safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now())); } catch (eTs) { }
           state._unitsLoadedFromSupabase = true;
           console.log('[Supabase Fingerprint OK] Master Units identik dengan server:', state.masterUnits.length, 'unit');
           return true;
@@ -49653,24 +49685,8 @@ Keterangan : ${keterangan}`;
           if (resWt?.error) console.warn('[Supabase Batch Outbound WT Error]', resWt.error.message);
         }
 
-        // Pancarkan Broadcast Realtime WebSocket Instan untuk setiap baris yang berhasil di-upsert
-        if (realtimeChannel && typeof realtimeChannel.send === 'function') {
-          rowsToSync.forEach(supaRow => {
-            try {
-              const broadcastPayload = { ...supaRow };
-              if (broadcastPayload.service_notes && broadcastPayload.service_notes.startsWith('PHOTOS:')) {
-                broadcastPayload.service_notes = '';
-              } else if (broadcastPayload.service_notes && broadcastPayload.service_notes.length > 300) {
-                broadcastPayload.service_notes = broadcastPayload.service_notes.substring(0, 300);
-              }
-              realtimeChannel.send({
-                type: 'broadcast',
-                event: 'JOB_SIGNAL',
-                payload: { id: supaRow.id, action: 'UPDATE', table: 'jobs', data: broadcastPayload, sender: (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : 'cli_web') }
-              }).catch(() => { });
-            } catch (eBc) { }
-          });
-        }
+        // Hemat Log Ingestion: jobs_lt & jobs_wt sudah tersinkron realtime via postgres_changes
+        // (tidak perlu mengirim double Broadcast JOB_SIGNAL per baris yang menggandakan log WebSocket)
       } catch (err) {
         console.warn('[Supabase Batch Outbound Exception]', err);
       }
@@ -49810,21 +49826,7 @@ Keterangan : ${keterangan}`;
           } else {
             console.log('[Supabase Outbound Job OK]', targetId, '->', targetTable);
           }
-          if (realtimeChannel && typeof realtimeChannel.send === 'function') {
-            try {
-              const broadcastPayload = { ...supaRow };
-              if (broadcastPayload.service_notes && broadcastPayload.service_notes.startsWith('PHOTOS:')) {
-                broadcastPayload.service_notes = '';
-              } else if (broadcastPayload.service_notes && broadcastPayload.service_notes.length > 300) {
-                broadcastPayload.service_notes = broadcastPayload.service_notes.substring(0, 300);
-              }
-              realtimeChannel.send({
-                type: 'broadcast',
-                event: 'JOB_SIGNAL',
-                payload: { id: targetId, action: 'UPDATE', table: 'jobs', data: broadcastPayload, sender: (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : 'cli_web') }
-              }).catch(() => { });
-            } catch (eBc) { }
-          }
+          // Hemat Log Ingestion: postgres_changes pada jobs_lt/jobs_wt sudah langsung mendorong pembaruan ke perangkat lain
         } else {
           // Antrekan dalam batch queue (Debounce 350ms)
           _jobSyncQueue.set(targetId, supaRow);
@@ -50149,14 +50151,24 @@ Keterangan : ${keterangan}`;
       }
 
       _acRepInFlight = (async () => {
+        const AC_TTL_MS = 30 * 60 * 1000; // 30 menit TTL lokal (hemat 2-6 HTTP request Log Ingestion)
+        const hasLocalRepCache = safeStorage.getItem('SE_AC_REPLACEMENTS') !== null && Array.isArray(state.airCleanerReplacements);
+        const lastRepTs = Number(safeStorage.getItem('SE_AC_REPLACEMENTS_TS') || 0);
+        if (!force && !window._acRepRealtimeDirty && hasLocalRepCache && lastRepTs > 0 && (Date.now() - lastRepTs < AC_TTL_MS)) {
+          window._hasLoadedAcReplacements = true;
+          window._hasLoadedAirCleanerReplacements = true;
+          updateAirCleanerTabButtons();
+          if (state.airCleanerCategoryTab === 'replace') renderAirCleanerReplacementsTable();
+          return;
+        }
         let pendingRepFp = null;
-        if (typeof checkSupabaseTableFingerprint === 'function') {
+        if (!force && typeof checkSupabaseTableFingerprint === 'function') {
           const fp = await checkSupabaseTableFingerprint('SE_AC_REPLACEMENTS_FP', [
             { table: 'air_cleaner_replacements', tsCol: 'created_at' }
           ]);
           if (fp.ok) pendingRepFp = fp.signature;
-          const hasLocalRepCache = safeStorage.getItem('SE_AC_REPLACEMENTS') !== null && Array.isArray(state.airCleanerReplacements);
-          if (!force && !window._acRepRealtimeDirty && hasLocalRepCache && fp.ok && fp.match) {
+          if (!window._acRepRealtimeDirty && hasLocalRepCache && fp.ok && fp.match) {
+            try { safeStorage.setItem('SE_AC_REPLACEMENTS_TS', String(Date.now())); } catch (eTs) { }
             window._hasLoadedAcReplacements = true;
             window._hasLoadedAirCleanerReplacements = true;
             updateAirCleanerTabButtons();
@@ -50198,6 +50210,7 @@ Keterangan : ${keterangan}`;
           window._hasLoadedAirCleanerReplacements = true;
           window._acRepRealtimeDirty = false;
           const repSavedOk = safeStorage.setItem('SE_AC_REPLACEMENTS', JSON.stringify(allReplacements));
+          try { safeStorage.setItem('SE_AC_REPLACEMENTS_TS', String(Date.now())); } catch (eTs) { }
           if (repSavedOk && pendingRepFp) {
             saveSupabaseFingerprint('SE_AC_REPLACEMENTS_FP', pendingRepFp);
           } else {
@@ -50228,15 +50241,22 @@ Keterangan : ${keterangan}`;
       }
 
       const runTask = (async () => {
-        // Cek Fingerprint Server (Count + Latest Timestamp) dari 3 tabel sumber Air Cleaner
-        // agar tetap 100% sinkron dengan action lapangan saat offline/tutup browser, namun ~0.4 KB bila tak ada perubahan
+        // Hemat Log Ingestion: pakai TTL lokal 30 menit sebelum menembak 6 HTTP request fingerprint Air Cleaner
+        const AC_MON_TTL_MS = 30 * 60 * 1000;
         const hasLocalAcCache = safeStorage.getItem('SE_AIR_CLEANER_VER') === '13' &&
           Array.isArray(state.airCleanerMonitor) &&
           state.airCleanerMonitor.length > 0 &&
           Array.isArray(state.airCleanerReplacements);
+        const lastAcMonTs = Number(safeStorage.getItem('SE_AIR_CLEANER_TS') || 0);
+        if (!force && !window._acRealtimeDirty && hasLocalAcCache && lastAcMonTs > 0 && (Date.now() - lastAcMonTs < AC_MON_TTL_MS)) {
+          state.airCleanerMonitor = state.airCleanerMonitor.filter(m => isEligibleAirCleanerUnit(m.noLambung, m));
+          window._hasLoadedAirCleaner = true;
+          console.log('[Supabase TTL OK] Air Cleaner Monitor fresh di lokal (0 request):', state.airCleanerMonitor.length, 'unit');
+          return;
+        }
 
         let pendingAcFp = null;
-        if (typeof checkSupabaseTableFingerprint === 'function') {
+        if (!force && typeof checkSupabaseTableFingerprint === 'function') {
           const fp = await checkSupabaseTableFingerprint('SE_AIR_CLEANER_FP', [
             {
               table: 'job_history_lt',
@@ -50247,7 +50267,8 @@ Keterangan : ${keterangan}`;
             { table: 'air_cleaner_monitoring', tsCol: 'updated_at' }
           ]);
           if (fp.ok) pendingAcFp = fp.signature;
-          if (!force && !window._acRealtimeDirty && hasLocalAcCache && fp.ok && fp.match) {
+          if (!window._acRealtimeDirty && hasLocalAcCache && fp.ok && fp.match) {
+            try { safeStorage.setItem('SE_AIR_CLEANER_TS', String(Date.now())); } catch (eTs) { }
             state.airCleanerMonitor = state.airCleanerMonitor.filter(m => isEligibleAirCleanerUnit(m.noLambung, m));
             window._hasLoadedAirCleaner = true;
             console.log('[Supabase Fingerprint OK] Air Cleaner Monitor identik dengan server:', state.airCleanerMonitor.length, 'unit');
@@ -50368,13 +50389,11 @@ Keterangan : ${keterangan}`;
             });
           });
 
-          // Auto-clean: Hapus unit Kluster ROM Area jika ditemukan di tabel air_cleaner_monitoring Supabase
+          // Auto-clean: Hapus unit Kluster ROM Area dalam 1 batch query (hemat Log Ingestion)
           if (romUnitsInSupa.length > 0 && state.supabaseClient) {
-            romUnitsInSupa.forEach(romNl => {
-              state.supabaseClient.from('air_cleaner_monitoring').delete().eq('no_lambung', romNl).then(() => {
-                console.log('[Supabase Cleaned ROM Unit from Air Cleaner]', romNl);
-              }).catch(() => { });
-            });
+            state.supabaseClient.from('air_cleaner_monitoring').delete().in('no_lambung', romUnitsInSupa).then(() => {
+              console.log('[Supabase Cleaned ROM Units from Air Cleaner]', romUnitsInSupa.length);
+            }).catch(() => { });
           }
 
           // Kumpulkan unit alat berat dari masterUnits: HANYA tipe yang ada di 4 foto spesifikasi pengguna & BUKAN Kluster ROM Area
@@ -50570,19 +50589,17 @@ Keterangan : ${keterangan}`;
             }
           });
 
-          // Bersihkan data orphan di Supabase air_cleaner_monitoring jika ada
+          // Bersihkan data orphan di Supabase air_cleaner_monitoring dalam 1 batch query (hemat Log Ingestion)
           if (orphanReplaceUnitsToClean.length > 0 && state.supabaseClient) {
-            orphanReplaceUnitsToClean.forEach(cleanUnit => {
-              state.supabaseClient.from('air_cleaner_monitoring').update({
-                last_replaced_at: null,
-                evidence_url: null,
-                last_replaced_by: null,
-                replace_notes: null,
-                updated_at: new Date().toISOString()
-              }).eq('no_lambung', cleanUnit).then(() => {
-                console.log('[Supabase Cleaned Orphan Replace]', cleanUnit);
-              }).catch(e => console.warn('[Supabase Clean Error]', e));
-            });
+            state.supabaseClient.from('air_cleaner_monitoring').update({
+              last_replaced_at: null,
+              evidence_url: null,
+              last_replaced_by: null,
+              replace_notes: null,
+              updated_at: new Date().toISOString()
+            }).in('no_lambung', orphanReplaceUnitsToClean).then(() => {
+              console.log('[Supabase Cleaned Orphan Replace Batch]', orphanReplaceUnitsToClean.length);
+            }).catch(e => console.warn('[Supabase Clean Error]', e));
           }
 
           // Kelompokkan pekerjaan per unit, deduplikasi per tanggal (1 hari = maks 1 entri), dan gabungkan sesi SERVICE lintas hari berurutan
@@ -51537,36 +51554,46 @@ Keterangan : ${keterangan}`;
         let ltSuccess = false;
         let wtSuccess = false;
 
-        // Ambil data langsung dari tabel fisik jobs_lt dan jobs_wt secara paralel dengan PAGINASI PENUH (anti potong 1000 baris PostgREST!)
-        const [resLt, resWt, pendingLtRes, pendingWtRes] = await Promise.allSettled([
-          fetchAllPagedSupabaseRows('jobs_lt', SUPABASE_JOB_LIST_COLS, q => q.gte('tanggal', startDate).lte('tanggal', endDate), { orderCol: 'tanggal', ascending: true }),
-          fetchAllPagedSupabaseRows('jobs_wt', SUPABASE_JOB_LIST_COLS, q => q.gte('tanggal', startDate).lte('tanggal', endDate), { orderCol: 'tanggal', ascending: true }),
-          fetchAllPagedSupabaseRows('jobs_lt', SUPABASE_JOB_LIST_COLS, q => q.or('is_pending.eq.true,status.eq.scheduled,status.eq.pending,status.eq.open,status.eq.in_progress,status.eq.-').lt('tanggal', startDate), { orderCol: 'tanggal', ascending: true, maxRows: 5000 }),
-          fetchAllPagedSupabaseRows('jobs_wt', SUPABASE_JOB_LIST_COLS, q => q.or('is_pending.eq.true,status.eq.scheduled,status.eq.pending,status.eq.open,status.eq.in_progress,status.eq.-').lt('tanggal', startDate), { orderCol: 'tanggal', ascending: true, maxRows: 5000 })
+        // ROLE-SCOPED + GABUNG QUERY HOT-WINDOW & PENDING (hemat 50-75% HTTP Log Ingestion!)
+        // - Operator LT (mp_lt/oilman): 1 query jobs_lt saja
+        // - Operator WT (mp_wt/washingman): 1 query jobs_wt saja
+        // - Admin/BaseControl/Track/Planner: 2 query (jobs_lt + jobs_wt) menggantikan 4 query terpisah
+        const _syncRole = String(state.currentUser?.role || '').toLowerCase().trim();
+        const _isLtOnlyRole = (_syncRole === 'mp_lt' || _syncRole === 'oilman');
+        const _isWtOnlyRole = (_syncRole === 'mp_wt' || _syncRole === 'washingman');
+        const _needLt = !_isWtOnlyRole;
+        const _needWt = !_isLtOnlyRole;
+        const _combinedActiveOrFilter = `and(tanggal.gte.${startDate},tanggal.lte.${endDate}),and(tanggal.lt.${startDate},is_pending.eq.true),and(tanggal.lt.${startDate},status.eq.scheduled),and(tanggal.lt.${startDate},status.eq.pending),and(tanggal.lt.${startDate},status.eq.open),and(tanggal.lt.${startDate},status.eq.in_progress),and(tanggal.lt.${startDate},status.eq.-)`;
+
+        const [resLt, resWt] = await Promise.allSettled([
+          _needLt
+            ? fetchAllPagedSupabaseRows('jobs_lt', SUPABASE_JOB_LIST_COLS, q => q.or(_combinedActiveOrFilter), { orderCol: 'tanggal', ascending: true, maxRows: 5000 })
+            : Promise.resolve({ skipped: true, data: [], error: null }),
+          _needWt
+            ? fetchAllPagedSupabaseRows('jobs_wt', SUPABASE_JOB_LIST_COLS, q => q.or(_combinedActiveOrFilter), { orderCol: 'tanggal', ascending: true, maxRows: 5000 })
+            : Promise.resolve({ skipped: true, data: [], error: null })
         ]);
 
-        if (resLt.status === 'fulfilled' && !resLt.value.error && Array.isArray(resLt.value.data)) {
-          ltSuccess = true;
-          cloudLtJobs = resLt.value.data;
-          if (pendingLtRes.status === 'fulfilled' && !pendingLtRes.value.error && Array.isArray(pendingLtRes.value.data)) {
-            cloudLtJobs = cloudLtJobs.concat(pendingLtRes.value.data);
+        if (_needLt) {
+          if (resLt.status === 'fulfilled' && !resLt.value.error && Array.isArray(resLt.value.data)) {
+            ltSuccess = true;
+            cloudLtJobs = resLt.value.data;
+          } else {
+            console.warn('[Supabase Sync jobs_lt Error]:', resLt.value?.error || resLt.reason);
           }
-        } else {
-          console.warn('[Supabase Sync jobs_lt Error]:', resLt.value?.error || resLt.reason);
         }
 
-        if (resWt.status === 'fulfilled' && !resWt.value.error && Array.isArray(resWt.value.data)) {
-          wtSuccess = true;
-          cloudWtJobs = resWt.value.data;
-          if (pendingWtRes.status === 'fulfilled' && !pendingWtRes.value.error && Array.isArray(pendingWtRes.value.data)) {
-            cloudWtJobs = cloudWtJobs.concat(pendingWtRes.value.data);
+        if (_needWt) {
+          if (resWt.status === 'fulfilled' && !resWt.value.error && Array.isArray(resWt.value.data)) {
+            wtSuccess = true;
+            cloudWtJobs = resWt.value.data;
+          } else {
+            console.warn('[Supabase Sync jobs_wt Error]:', resWt.value?.error || resWt.reason);
           }
-        } else {
-          console.warn('[Supabase Sync jobs_wt Error]:', resWt.value?.error || resWt.reason);
         }
 
-        // Fallback: Jika kedua tabel fisik gagal (misal skema belum termigrasi), gunakan view jobs
-        if (!ltSuccess && !wtSuccess) {
+        // Fallback: Jika seluruh tabel fisik yang dibutuhkan gagal (misal skema belum termigrasi), gunakan view jobs
+        if ((!_needLt || !ltSuccess) && (!_needWt || !wtSuccess) && (_needLt || _needWt)) {
           console.log('[Supabase Sync Fallback] Menggunakan view jobs...');
           const { data: viewData, error: viewError } = await fetchAllPagedSupabaseRows('jobs', SUPABASE_JOB_LIST_COLS, q => q.gte('tanggal', startDate).lte('tanggal', endDate), { orderCol: 'tanggal', ascending: true });
 
@@ -52022,18 +52049,36 @@ Keterangan : ${keterangan}`;
             debouncedRefreshUI();
           }
         })
-        // Master data terisolasi (tabel bulk master_roster/master_operators memakai TTL Cache + Sync manual agar bebas ledakan WAL)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'master_armada' }, handleRealtimeArmadaChange)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'master_units' }, handleRealtimeUnitChange)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'air_cleaner_monitoring' }, handleRealtimeAirCleanerChange)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'air_cleaner_replacements' }, (payload) => handleRealtimeAirCleanerReplacementChange(payload))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'washing_checklists' }, (payload) => handleRealtimeWashingChecklistChange(payload))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_info_notes' }, (payload) => handleRealtimeScheduleInfoChange(payload))
-        // Listener Postgres Changes Realtime (Zero-Refetch 0 KB Extra Egress) gabungan event '*' per tabel aktif LT & WT
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs_lt' }, (payload) => handleRealtimeJobChange(payload))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs_wt' }, (payload) => handleRealtimeJobChange(payload))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'job_history_lt' }, (payload) => handleRealtimeHistoryMutated(payload))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'job_history_wt' }, (payload) => handleRealtimeHistoryMutated(payload))
+        // ROLE-SCOPED REALTIME SUBSCRIPTION (Hemat Log Ingestion 60-70% di HP lapangan!)
+        // - master_armada & master_units memakai TTL Cache 6 jam + Sync Manual (tanpa WAL overhead di semua HP)
+        // - Operator LT hanya subscribe jobs_lt & job_history_lt (+ schedule_info_notes)
+        // - Operator WT hanya subscribe jobs_wt & job_history_wt (+ schedule_info_notes)
+        // - Admin / BaseControl / Track / Planner subscribe tabel operasional penuh
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_info_notes' }, (payload) => handleRealtimeScheduleInfoChange(payload));
+
+      const _rtUserRole = String(state.currentUser?.role || '').toLowerCase().trim();
+      const _rtIsLtOnly = (_rtUserRole === 'mp_lt' || _rtUserRole === 'oilman');
+      const _rtIsWtOnly = (_rtUserRole === 'mp_wt' || _rtUserRole === 'washingman');
+      const _rtIsMgmtOrTrack = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'planner'].includes(_rtUserRole);
+
+      if (!_rtIsWtOnly) {
+        realtimeChannel
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs_lt' }, (payload) => handleRealtimeJobChange(payload))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'job_history_lt' }, (payload) => handleRealtimeHistoryMutated(payload));
+      }
+      if (!_rtIsLtOnly) {
+        realtimeChannel
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs_wt' }, (payload) => handleRealtimeJobChange(payload))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'job_history_wt' }, (payload) => handleRealtimeHistoryMutated(payload));
+      }
+      if (_rtIsMgmtOrTrack) {
+        realtimeChannel
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'air_cleaner_monitoring' }, handleRealtimeAirCleanerChange)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'air_cleaner_replacements' }, (payload) => handleRealtimeAirCleanerReplacementChange(payload))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'washing_checklists' }, (payload) => handleRealtimeWashingChecklistChange(payload));
+      }
+
+      realtimeChannel
         .subscribe((status) => {
           const statusEl = document.getElementById('header-db-status');
           if (status === 'SUBSCRIBED') {
@@ -52278,51 +52323,65 @@ Keterangan : ${keterangan}`;
     window.startRelaxedBackgroundPolling = startRelaxedBackgroundPolling;
     window.isSupabaseRealtimeHealthy = () => Boolean(isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined');
 
+    let _hiddenWsPauseTimer = null;
+    let _resumeWsDebounceTimer = null;
+
+    function scheduleResumeRealtimeAndSync(reason = 'resume') {
+      if (!state.supabaseClient || !state.currentUser) return;
+      if (_hiddenWsPauseTimer) {
+        clearTimeout(_hiddenWsPauseTimer);
+        _hiddenWsPauseTimer = null;
+      }
+      if (_resumeWsDebounceTimer) clearTimeout(_resumeWsDebounceTimer);
+      _resumeWsDebounceTimer = setTimeout(() => {
+        _resumeWsDebounceTimer = null;
+        if (!state.supabaseClient || !state.currentUser || document.hidden) return;
+        const isWsHealthy = isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined';
+        if (isWsHealthy) {
+          return; // WebSocket sehat -> 0 HTTP request & 0 Log Ingestion!
+        }
+        console.log('[Realtime DB] Menyambungkan ulang WebSocket (' + reason + ')...');
+        setupSupabaseRealtimeListener();
+
+        // Cooldown 5 menit terpadu agar sinyal 4G tambang naik-turun tidak memicu burst GET
+        const now = Date.now();
+        const lastFetch = window.globalDataCache?.lastFetchTime || 0;
+        if (now - lastFetch >= 300000) {
+          if (typeof loadJobsFromSupabase === 'function') {
+            loadJobsFromSupabase();
+          }
+        }
+      }, 1500);
+    }
+
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && state.supabaseClient && state.currentUser) {
-          const isWsHealthy = isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined';
-          // 1. Jika WebSocket dalam keadaan sehat & tersambung, data sudah 100% realtime (0 KB Egress!)
-          if (isWsHealthy) {
-            return;
-          }
-
-          // 2. Jika WebSocket terputus saat layar HP mati / sleep, sambungkan ulang WebSocket
-          console.log('[Realtime DB] Tab aktif kembali & WebSocket offline, menyambungkan ulang...');
-          setupSupabaseRealtimeListener();
-
-          // 3. Hanya lakukan fetch Hot-Window jika koneksi sempat terputus dan cooldown 60 detik terpenuhi
-          const now = Date.now();
-          const lastFetch = window.globalDataCache?.lastFetchTime || 0;
-          if (now - lastFetch >= 60000) {
-            if (typeof loadJobsFromSupabase === 'function') {
-              loadJobsFromSupabase();
+        if (document.hidden) {
+          // Auto-pause WebSocket bila layar HP mati / background > 2 menit (cegah heartbeat & sleep-disconnect error storm)
+          if (_hiddenWsPauseTimer) clearTimeout(_hiddenWsPauseTimer);
+          _hiddenWsPauseTimer = setTimeout(() => {
+            _hiddenWsPauseTimer = null;
+            if (document.hidden && realtimeChannel && state.supabaseClient) {
+              try {
+                state.supabaseClient.removeChannel(realtimeChannel);
+              } catch (ePause) { }
+              realtimeChannel = null;
+              isRealtimeSubscribed = false;
+              window._supaRealtimeHealthy = false;
+              const statusEl = document.getElementById('header-db-status');
+              if (statusEl) statusEl.textContent = 'Siaga (Hemat)';
+              console.log('[Realtime DB] WebSocket di-pause otomatis saat background > 2 menit (Hemat Log & Baterai).');
             }
-          }
+          }, 120000);
+        } else {
+          scheduleResumeRealtimeAndSync('visible');
         }
       });
       window.addEventListener('focus', () => {
-        if (state.supabaseClient && state.currentUser) {
-          const isWsHealthy = isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined';
-          if (isWsHealthy) {
-            return; // 0 KB Egress saat WebSocket normal
-          }
-          const now = Date.now();
-          const lastFetch = window.globalDataCache?.lastFetchTime || 0;
-          if (now - lastFetch >= 60000) {
-            setupSupabaseRealtimeListener();
-            if (typeof loadJobsFromSupabase === 'function') {
-              loadJobsFromSupabase();
-            }
-          }
-        }
+        if (!document.hidden) scheduleResumeRealtimeAndSync('focus');
       });
       window.addEventListener('online', () => {
-        if (state.supabaseClient && state.currentUser) {
-          console.log('[Realtime DB] Jaringan online kembali, menyambungkan WebSocket...');
-          setupSupabaseRealtimeListener();
-          loadJobsFromSupabase();
-        }
+        if (!document.hidden) scheduleResumeRealtimeAndSync('online');
       });
     }
 
@@ -52376,6 +52435,14 @@ Keterangan : ${keterangan}`;
         if (reconnectRealtimeTimeout) {
           clearTimeout(reconnectRealtimeTimeout);
           reconnectRealtimeTimeout = null;
+        }
+        if (_hiddenWsPauseTimer) {
+          clearTimeout(_hiddenWsPauseTimer);
+          _hiddenWsPauseTimer = null;
+        }
+        if (_resumeWsDebounceTimer) {
+          clearTimeout(_resumeWsDebounceTimer);
+          _resumeWsDebounceTimer = null;
         }
         if (realtimeChannel && state.supabaseClient) {
           try { state.supabaseClient.removeChannel(realtimeChannel); } catch (eRm) { }
@@ -54355,13 +54422,19 @@ Keterangan : ${keterangan}`;
       if (!state.supabaseClient) return;
       const skipHeavyMaster = Boolean(options && options.skipHeavyMaster);
 
-      // A. Master Armada: Gunakan Cek Fingerprint Server (Count + Max updated_at) agar update admin tetap instan tanpa tarik berulang
+      // A. Master Armada: TTL Cache 6 Jam Murni (0 HTTP request saat reload normal; force=true untuk Sync Manual)
+      const MASTER_ARMADA_TTL_MS = 6 * 60 * 60 * 1000;
+      const lastArmadaTs = Number(safeStorage.getItem('SE_MASTER_ARMADA_TS') || 0);
       let skipArmadaFetch = false;
       let pendingArmadaFp = null;
-      if (typeof checkSupabaseTableFingerprint === 'function') {
+      if (!force && Array.isArray(state.masterArmada) && state.masterArmada.length > 0 && lastArmadaTs > 0 && (Date.now() - lastArmadaTs < MASTER_ARMADA_TTL_MS)) {
+        skipArmadaFetch = true;
+        console.log('[Supabase TTL OK] Master Armada fresh di lokal (0 request):', state.masterArmada.length, 'unit');
+      } else if (!force && typeof checkSupabaseTableFingerprint === 'function') {
         const fpArm = await checkSupabaseTableFingerprint('SE_MASTER_ARMADA_FP', [{ table: 'master_armada', tsCol: 'updated_at' }]);
         if (fpArm.ok) pendingArmadaFp = fpArm.signature;
-        if (!force && Array.isArray(state.masterArmada) && state.masterArmada.length > 0 && fpArm.ok && fpArm.match) {
+        if (Array.isArray(state.masterArmada) && state.masterArmada.length > 0 && fpArm.ok && fpArm.match) {
+          try { safeStorage.setItem('SE_MASTER_ARMADA_TS', String(Date.now())); } catch (eTs) { }
           skipArmadaFetch = true;
           console.log('[Supabase Fingerprint OK] Master Armada identik dengan server:', state.masterArmada.length, 'unit');
         }
@@ -56034,10 +56107,11 @@ Keterangan : ${keterangan}`;
             let allRows = [];
             let hadError = false;
             while (keep && offset < 50000) {
+              const effSelectCols = (tableName === 'job_history_wt' && window._supaHistMissingWashingRound) ? HIST_COLS_LT : selectCols;
               let q = applyHistDateFilter(
                 state.supabaseClient
                   .from(tableName)
-                  .select(selectCols)
+                  .select(effSelectCols)
               );
 
               let res = await q
@@ -56045,6 +56119,7 @@ Keterangan : ${keterangan}`;
                 .range(offset, offset + CHUNK - 1);
 
               if (res.error && tableName === 'job_history_wt' && (/washing_round/i.test(res.error.message || '') || res.error.code === '42703')) {
+                window._supaHistMissingWashingRound = true;
                 let qFallback = applyHistDateFilter(
                   state.supabaseClient
                     .from(tableName)
