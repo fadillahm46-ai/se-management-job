@@ -19872,11 +19872,32 @@
             loadAirCleanerReplacementsFromSupabase(Boolean(window._acRepRealtimeDirty));
           }
         } else if (tabKey === 'wash-checklist-monitor') {
+          if (typeof initWashChecklistModule === 'function') initWashChecklistModule();
+          const wStart = state.washChecklistFilterStartDate || (typeof getEffectiveTodayString === 'function' ? getEffectiveTodayString() : new Date().toISOString().split('T')[0]);
+          const wEnd = state.washChecklistFilterEndDate || wStart;
+          const needWtHist = typeof window.isHistoryRangeCovered === 'function'
+            ? !window.isHistoryRangeCovered(wStart, wEnd, 'wt')
+            : !window._hasLoadedJobHistoryWt;
+          const needWashChk = typeof window._isWashChecklistRangeCovered === 'function'
+            ? !window._isWashChecklistRangeCovered(wStart, wEnd)
+            : (!Array.isArray(state.washingChecklists) || state.washingChecklists.length === 0);
+
           if (typeof renderWashChecklistTab === 'function') {
             renderWashChecklistTab();
           }
-          if ((!Array.isArray(state.washingChecklists) || state.washingChecklists.length === 0) && typeof loadWashingChecklistsFromSupabase === 'function') {
-            loadWashingChecklistsFromSupabase(false);
+          if (needWtHist || needWashChk) {
+            Promise.all([
+              (needWtHist && typeof loadJobHistoryFromSupabase === 'function')
+                ? loadJobHistoryFromSupabase(false, wStart, wEnd, { scope: 'wt' })
+                : Promise.resolve(),
+              (needWashChk && typeof loadWashingChecklistsFromSupabase === 'function')
+                ? loadWashingChecklistsFromSupabase(false, wStart, wEnd)
+                : Promise.resolve()
+            ]).then(() => {
+              if (state.activeTab === 'wash-checklist-monitor' && typeof renderWashChecklistMonitorTable === 'function') {
+                renderWashChecklistMonitorTable();
+              }
+            }).catch(() => {});
           }
         } else if (tabKey === 'orders') {
           if (typeof populateOrderUnitsDatalist === 'function') populateOrderUnitsDatalist();
@@ -56233,6 +56254,7 @@ Keterangan : ${keterangan}`;
             if (state.activeTab === 'completed' && typeof renderCompletedTable === 'function') renderCompletedTable();
             if (typeof window.renderHistoryTable === 'function') window.renderHistoryTable();
             if (state.activeTab === 'pica' && typeof renderPicaTable === 'function') renderPicaTable();
+            if (state.activeTab === 'wash-checklist-monitor' && typeof renderWashChecklistMonitorTable === 'function') renderWashChecklistMonitorTable();
             if (state.activeTab === 'dashboard') {
               const _hDashRole = String(state.currentUser?.role || '').toLowerCase();
               const _isMgmtDash = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_hDashRole);
@@ -60114,7 +60136,12 @@ Keterangan : ${keterangan}`;
       if (startInp) startInp.value = today;
       if (endInp) endInp.value = today;
       state.washChecklistPage = 1;
-      loadWashingChecklistsFromSupabase(false).then(() => {
+      Promise.all([
+        (typeof loadJobHistoryFromSupabase === 'function')
+          ? loadJobHistoryFromSupabase(false, today, today, { scope: 'wt' })
+          : Promise.resolve(),
+        loadWashingChecklistsFromSupabase(false, today, today)
+      ]).then(() => {
         renderWashChecklistMonitorTable();
       });
     }
@@ -60132,10 +60159,38 @@ Keterangan : ${keterangan}`;
       if (clusterSelect) state.washChecklistFilterCluster = clusterSelect.value;
       if (statusSelect) state.washChecklistFilterStatus = statusSelect.value;
 
+      const today = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : new Date().toISOString().split('T')[0];
+      let effStart = String(state.washChecklistFilterStartDate || today).trim();
+      let effEnd = String(state.washChecklistFilterEndDate || effStart).trim();
+      if (effStart && effEnd && effStart > effEnd) {
+        const tmp = effStart; effStart = effEnd; effEnd = tmp;
+        state.washChecklistFilterStartDate = effStart;
+        state.washChecklistFilterEndDate = effEnd;
+        if (startInp) startInp.value = effStart;
+        if (endInp) endInp.value = effEnd;
+      }
+
       state.washChecklistPage = 1;
 
-      // On-demand fetch jika data rentang tanggal belum ada di cache
-      loadWashingChecklistsFromSupabase().then(() => {
+      // On-demand fetch rentang tanggal jauh untuk BOTH job_history_wt (scope: 'wt' hemat log) & washing_checklists
+      const needWtHist = typeof window.isHistoryRangeCovered === 'function'
+        ? !window.isHistoryRangeCovered(effStart, effEnd, 'wt')
+        : !window._hasLoadedJobHistoryWt;
+      const needWashChk = !_isWashChecklistRangeCovered(effStart, effEnd);
+
+      if (needWtHist || needWashChk) {
+        renderWashChecklistSkeleton();
+      }
+
+      Promise.all([
+        (typeof loadJobHistoryFromSupabase === 'function')
+          ? loadJobHistoryFromSupabase(false, effStart, effEnd, { scope: 'wt' })
+          : Promise.resolve(),
+        loadWashingChecklistsFromSupabase(false, effStart, effEnd)
+      ]).then(() => {
+        renderWashChecklistMonitorTable();
+      }).catch(err => {
+        console.warn('[WashChecklist Filter Fetch Warn]', err);
         renderWashChecklistMonitorTable();
       });
     }
@@ -60167,9 +60222,15 @@ Keterangan : ${keterangan}`;
       triggerHaptic(10);
       renderWashChecklistSkeleton();
 
+      const today = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : new Date().toISOString().split('T')[0];
+      const effStart = String(state.washChecklistFilterStartDate || today).trim();
+      const effEnd = String(state.washChecklistFilterEndDate || effStart).trim();
+
       Promise.all([
-        (typeof loadJobHistoryFromSupabase === 'function') ? loadJobHistoryFromSupabase(true) : Promise.resolve(),
-        loadWashingChecklistsFromSupabase(true)
+        (typeof loadJobHistoryFromSupabase === 'function')
+          ? loadJobHistoryFromSupabase(true, effStart, effEnd, { scope: 'wt' })
+          : Promise.resolve(),
+        loadWashingChecklistsFromSupabase(true, effStart, effEnd)
       ]).then(() => {
         showToast('Data Monitoring Ceklist berhasil dimuat ulang!', 'success');
         renderWashChecklistMonitorTable();
@@ -60266,6 +60327,8 @@ Keterangan : ${keterangan}`;
     // ============================================================================
 
     let _washChecklistLoading = false;
+    let _washChecklistInFlight = null;
+    let _washChecklistInFlightKey = '';
     let _lastWashChecklistFetchTs = 0;
     function _markWashChecklistIntervalLoaded(startStr, endStr) {
       window._loadedWashChecklistIntervals = Array.isArray(window._loadedWashChecklistIntervals)
@@ -60309,10 +60372,10 @@ Keterangan : ${keterangan}`;
       const qe = s <= e ? e : s;
       return intervals.some(iv => iv[0] <= qs && iv[1] >= qe);
     }
+    window._isWashChecklistRangeCovered = _isWashChecklistRangeCovered;
 
     async function loadWashingChecklistsFromSupabase(force = false, customStart = null, customEnd = null) {
       if (!state.supabaseClient) return false;
-      if (_washChecklistLoading) return false;
 
       const isDataTab = (state.washChecklistSubtab === 'upload' && state.washChecklistNestedTab === 'data');
       const activeStart = isDataTab ? state.washChecklistDataFilterStartDate : state.washChecklistFilterStartDate;
@@ -60324,6 +60387,15 @@ Keterangan : ${keterangan}`;
 
       const effStart = String(startDate || '').trim();
       const effEnd = String(endDate || '').trim();
+      const reqKey = `${effStart}|${effEnd}|${force ? '1' : '0'}`;
+
+      // Jika request dengan rentang sama sedang berjalan, tunggu hasil yang sama;
+      // jika rentang baru berbeda (mis. user ganti ke 1 Nov - 3 Des), tunggu sebentar lalu lanjut tarik rentang baru (JANGAN di-drop!)
+      if (_washChecklistInFlight) {
+        if (_washChecklistInFlightKey === reqKey) return _washChecklistInFlight;
+        try { await _washChecklistInFlight; } catch (eWait) { }
+      }
+
       const now = Date.now();
       const isWsHealthy = (typeof window.isSupabaseRealtimeHealthy === 'function')
         ? window.isSupabaseRealtimeHealthy()
@@ -60340,6 +60412,8 @@ Keterangan : ${keterangan}`;
       }
 
       _washChecklistLoading = true;
+      _washChecklistInFlightKey = reqKey;
+      const task = (async () => {
       try {
         const CHUNK_SIZE = 1000;
         let fromOffset = 0;
@@ -60420,7 +60494,14 @@ Keterangan : ${keterangan}`;
         return false;
       } finally {
         _washChecklistLoading = false;
+        if (_washChecklistInFlightKey === reqKey) {
+          _washChecklistInFlight = null;
+          _washChecklistInFlightKey = '';
+        }
       }
+      })();
+      _washChecklistInFlight = task;
+      return task;
     }
 
     function handleRealtimeWashingChecklistChange(payload) {
@@ -60999,9 +61080,14 @@ Keterangan : ${keterangan}`;
       });
       const allEligibleJobs = Array.from(jobMap.values());
 
-      // Filter tanggal, shift, cluster
+      // Filter tanggal, shift, cluster (normalisasi YYYY-MM-DD agar timestamp ISO di endDate tidak terbuang)
+      const normWashDate = (raw) => {
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        return typeof normalizeDateStr === 'function' ? normalizeDateStr(s) : s.split('T')[0];
+      };
       const filteredJobs = allEligibleJobs.filter(j => {
-        const jobDate = j.tanggalRealisasi || j.tanggal_eksekusi || j.tanggal || j.tanggal_rencana || '';
+        const jobDate = normWashDate(j.tanggalRealisasi || j.tanggal_eksekusi || j.tanggal || j.tanggal_rencana || '');
         if (startDate && jobDate < startDate) return false;
         if (endDate && jobDate > endDate) return false;
 
@@ -61021,7 +61107,7 @@ Keterangan : ${keterangan}`;
       // Komparasi dengan state.washingChecklists
       const checklists = state.washingChecklists || [];
       const comparedList = filteredJobs.map(job => {
-        const jobDate = job.tanggalRealisasi || job.tanggal_eksekusi || job.tanggal || job.tanggal_rencana || '';
+        const jobDate = normWashDate(job.tanggalRealisasi || job.tanggal_eksekusi || job.tanggal || job.tanggal_rencana || '');
         const jobShift = parseInt(job.shift || job.shift_rencana || 1, 10);
         const jobUnit = String(job.noLambung || job.no_lambung || job.unit || '').trim();
         const isReq = (typeof isUnitReqJob === 'function' && isUnitReqJob(job)) ||
