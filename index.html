@@ -36769,22 +36769,83 @@ Keterangan : ${keterangan}`;
       return result;
     }
 
-    function _resolveClusterLtDefaultArmada(clusterName) {
+    function _getClusterActiveLtArmadas(clusterName) {
       const normCluster = String(clusterName || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
-      const assignedStr = state.clusterLtAssigned?.[normCluster] || '';
+      const normLower = normCluster.toLowerCase();
+      const result = [];
+      const seen = new Set();
+      const pushUnique = (u) => {
+        const clean = String(u || '').toUpperCase().trim();
+        if (!clean || clean === '-' || clean === 'UNASSIGNED' || seen.has(clean)) return;
+        seen.add(clean);
+        result.push(clean);
+      };
+
+      // 1. Prioritas urutan dari setting Armada per Cluster (state.clusterLtAssigned)
+      const assignedObj = state.clusterLtAssigned || {};
+      const assignedStr = assignedObj[normCluster]
+        || assignedObj[`KGU ${normCluster}`]
+        || assignedObj[normCluster.toUpperCase()]
+        || '';
       if (assignedStr) {
-        const first = assignedStr.split(',').map(s => s.trim().toUpperCase()).find(Boolean);
-        if (first) return first;
+        assignedStr.split(',').forEach(s => pushUnique(s));
       }
-      const armadaList = Array.isArray(state.masterArmada) ? state.masterArmada : [];
-      const ltInCluster = armadaList.find(a =>
-        (a.typeUnit === 'Lubetruck' || String(a.unit || '').toUpperCase().startsWith('LT')) &&
-        String(a.cluster || '').replace(/^KGU\s+/i, '').trim().toLowerCase() === normCluster.toLowerCase() &&
-        a.status !== 'Breakdown' && a.status !== 'Non-Aktif'
-      );
-      if (ltInCluster?.unit) return String(ltInCluster.unit).toUpperCase();
-      const anyLt = armadaList.find(a => a.typeUnit === 'Lubetruck' || String(a.unit || '').toUpperCase().startsWith('LT'));
-      return anyLt?.unit ? String(anyLt.unit).toUpperCase() : 'LT2535';
+
+      // 2. Lengkapi dari Master Armada LT yang aktif di cluster ini
+      const armadaList = (Array.isArray(state.masterArmada) && state.masterArmada.length > 0)
+        ? state.masterArmada
+        : (typeof DEFAULT_MASTER_ARMADA !== 'undefined' ? DEFAULT_MASTER_ARMADA : []);
+      armadaList.forEach(a => {
+        if (!a) return;
+        const isLt = (String(a.typeUnit || a.tipe || '').toLowerCase().includes('lube') || String(a.unit || '').toUpperCase().startsWith('LT'));
+        const isActive = (a.status !== 'Breakdown' && a.status !== 'Non-Aktif' && a.statusAktif !== false);
+        if (!isLt || !isActive) return;
+        const aCluster = String(a.cluster || '').replace(/^KGU\s+/i, '').trim().toLowerCase();
+        const aParent = (typeof getParentCluster === 'function') ? String(getParentCluster(a.cluster) || '').toLowerCase() : aCluster;
+        if (aCluster === normLower || aParent === normLower) {
+          pushUnique(a.unit);
+        }
+      });
+
+      // 3. Fallback jika cluster belum punya armada LT aktif
+      if (result.length === 0) {
+        armadaList.forEach(a => {
+          if (!a) return;
+          const isLt = (String(a.typeUnit || a.tipe || '').toLowerCase().includes('lube') || String(a.unit || '').toUpperCase().startsWith('LT'));
+          const isActive = (a.status !== 'Breakdown' && a.status !== 'Non-Aktif' && a.statusAktif !== false);
+          if (isLt && isActive) pushUnique(a.unit);
+        });
+      }
+      return result.length > 0 ? result : ['LT2535'];
+    }
+
+    function _resolveClusterLtDefaultArmada(clusterName) {
+      return _getClusterActiveLtArmadas(clusterName)[0] || 'LT2535';
+    }
+
+    function _getSpecialLt2541Reason(noLambung, typeUnit, clusterName) {
+      const compactNo = String(noLambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const typeStr = String(typeUnit || '').toUpperCase().trim();
+      const normCluster = String(clusterName || '').replace(/^KGU\s+/i, '').trim().toLowerCase();
+
+      // 1. PC3000 semua cluster -> selalu LT2541
+      if (/PC\s*3000|PC3000/i.test(typeStr) || /^E30\d/i.test(compactNo) || /^EX30\d/i.test(compactNo) || /PC3000/i.test(compactNo)) {
+        return 'Khusus LT2541 (PC3000)';
+      }
+
+      // 2. Khusus Cluster Utara: PC500, GD, dan D15 -> selalu LT2541
+      if (normCluster === 'utara') {
+        if (/PC\s*500|PC500/i.test(typeStr) || /^E5\d/i.test(compactNo) || /^EX5\d/i.test(compactNo)) {
+          return 'Khusus LT2541 (PC500 Utara)';
+        }
+        if (/\bGD\b|GD\s*\d|GRADER/i.test(typeStr) || /^GD/i.test(compactNo) || /^G\d/i.test(compactNo)) {
+          return 'Khusus LT2541 (GD Utara)';
+        }
+        if (/D\s*155|D155|D\s*15(?!\d)|D15(?!\d)/i.test(typeStr) || /^D15|^DZ15/i.test(compactNo)) {
+          return 'Khusus LT2541 (D15 Utara)';
+        }
+      }
+      return '';
     }
 
     function handleAcSchExcelFileChange(event) {
@@ -36840,22 +36901,55 @@ Keterangan : ${keterangan}`;
         masterCompactMap.set(lb.replace(/[^A-Z0-9]/g, ''), uObj);
       });
 
-      // Cek unit yang sudah ada di SCH Air Cleaner pada tanggal yang sama (antrean aktif + riwayat selesai)
+      // Cek unit yang sudah ada di SCH Air Cleaner & lookup SCH Big Digger pada tanggal yang sama
       const existingAcUnitsOnDate = new Set();
-      const checkExisting = (j) => {
+      const bigDiggerArmadaMap = new Map();
+      const existingAcLoadMap = new Map();
+      const bumpLoad = (loadMap, cluster, shift, armada) => {
+        const k = `${String(cluster || '').toLowerCase()}__${shift}__${String(armada || '').toUpperCase()}`;
+        loadMap.set(k, (loadMap.get(k) || 0) + 1);
+      };
+      const getLoad = (loadMap, cluster, shift, armada) => {
+        const k = `${String(cluster || '').toLowerCase()}__${shift}__${String(armada || '').toUpperCase()}`;
+        return loadMap.get(k) || 0;
+      };
+
+      const scanExistingJobs = (j) => {
         if (!j) return;
-        const c = String(j.cat || '').toLowerCase().trim();
-        const jid = String(j.id || j.job_id || '').toUpperCase();
-        if (c !== 'aircleaner' && c !== 'air_cleaner' && c !== 'cac' && !jid.includes('-CAC-')) return;
         const jDate = String(j.tanggal_rencana || j.tanggal || j.tanggal_eksekusi || '').split('T')[0];
         if (jDate !== targetDate) return;
+        const c = String(j.cat || '').toLowerCase().trim();
+        const jid = String(j.id || j.job_id || '').toUpperCase();
         const nl = String(j.noLambung || j.no_lambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (nl) existingAcUnitsOnDate.add(nl);
-      };
-      (state.lubetruckState?.jobs || []).forEach(checkExisting);
-      (state.jobHistory || []).forEach(checkExisting);
+        if (!nl) return;
 
-      _acSchUploadPreviewRows = _acSchUploadRawUnits.map((rawItem, idx) => {
+        // A. Catat unit SCH Air Cleaner yang sudah terdaftar + beban armada eksisting
+        if (c === 'aircleaner' || c === 'air_cleaner' || c === 'cac' || jid.includes('-CAC-')) {
+          existingAcUnitsOnDate.add(nl);
+          const arm = String(j.armada || j.ltUnit || j.armada_unit || '').toUpperCase().trim();
+          const cl = String(j.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
+          const sh = parseInt(j.shift, 10) || 1;
+          if (arm && arm !== '-' && arm !== 'UNASSIGNED') {
+            bumpLoad(existingAcLoadMap, cl, sh, arm);
+          }
+          return;
+        }
+
+        // B. Catat armada LT dari SCH Big Digger pada tanggal yang sama
+        if (c === 'digger' || c === 'big_digger' || c === 'bigdigger' || jid.includes('-BD-') || jid.includes('-DIG-')) {
+          const arm = String(j.armada || j.ltUnit || j.armada_unit || '').toUpperCase().trim();
+          if (arm && arm !== '-' && arm !== 'UNASSIGNED') {
+            const sh = parseInt(j.shift, 10) || 1;
+            bigDiggerArmadaMap.set(`${nl}__S${sh}`, arm);
+            if (!bigDiggerArmadaMap.has(nl)) bigDiggerArmadaMap.set(nl, arm);
+          }
+        }
+      };
+      (state.lubetruckState?.jobs || []).forEach(scanExistingJobs);
+      (state.jobHistory || []).forEach(scanExistingJobs);
+
+      // Tahap 1: Resolve metadata unit & terapkan aturan prioritas (1. Khusus LT2541, 2. Ikut SCH Big Digger)
+      const draftRows = _acSchUploadRawUnits.map((rawItem, idx) => {
         const rawCode = (typeof rawItem === 'object' && rawItem !== null) ? rawItem.unit : rawItem;
         const rowWaktu = ((typeof rawItem === 'object' && rawItem !== null && rawItem.waktu) ? rawItem.waktu : '08:00 s/d 09:00');
         let shiftNum = (typeof detectShiftFromTimeString === 'function') ? detectShiftFromTimeString(rowWaktu) : null;
@@ -36870,26 +36964,49 @@ Keterangan : ${keterangan}`;
         const matchedMaster = masterMap.get(upperKey) || masterCompactMap.get(compactKey) || null;
 
         const finalUnit = matchedMaster ? String(matchedMaster.lambung).toUpperCase().trim() : upperKey;
+        const finalCompact = finalUnit.replace(/[^A-Z0-9]/g, '');
         const finalType = matchedMaster?.type || (typeof getUnitTypeFromMaster === 'function' ? getUnitTypeFromMaster(finalUnit, 'Unit') : 'Unit');
         let finalCluster = String(matchedMaster?.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
         if (finalCluster.toUpperCase() === 'ROM' || finalCluster.toUpperCase() === 'ROM AREA') finalCluster = 'Selatan';
         const finalLokasi = matchedMaster?.lokasi || 'Pit Area';
-        const finalArmada = _resolveClusterLtDefaultArmada(finalCluster);
-        const crew = (typeof getPersonnelForArmada === 'function')
-          ? getPersonnelForArmada(finalArmada, finalCluster, shiftNum, targetDate)
-          : { opt: '-', mp1: '-', mp2: '-' };
+        const isDuplicate = existingAcUnitsOnDate.has(finalCompact);
 
-        const isDuplicate = existingAcUnitsOnDate.has(finalUnit.replace(/[^A-Z0-9]/g, ''));
+        let assignedArmada = '';
+        let assignRule = '';
+        let assignRuleType = 'balance';
+
+        // Prioritas 1: Aturan khusus LT2541 (PC3000 all cluster; PC500, GD, D15 cluster Utara)
+        const lt2541Reason = _getSpecialLt2541Reason(finalUnit, finalType, finalCluster);
+        if (lt2541Reason) {
+          assignedArmada = 'LT2541';
+          assignRule = lt2541Reason;
+          assignRuleType = 'lt2541';
+        } else {
+          // Prioritas 2: Jika unit yang sama ada di SCH Big Digger pada tanggal yang sama -> ikut LT Big Digger
+          const diggerArmada = bigDiggerArmadaMap.get(`${finalCompact}__S${shiftNum}`) || bigDiggerArmadaMap.get(finalCompact) || '';
+          if (diggerArmada) {
+            assignedArmada = diggerArmada;
+            assignRule = 'Ikut SCH Big Digger';
+            assignRuleType = 'digger';
+          }
+        }
+
+        if (assignedArmada && !isDuplicate) {
+          bumpLoad(existingAcLoadMap, finalCluster, shiftNum, assignedArmada);
+        }
+
         return {
           idx,
           noLambung: finalUnit,
           typeUnit: finalType,
           cluster: finalCluster,
           lokasi: finalLokasi,
-          armada: finalArmada,
-          opt: crew?.opt || '-',
-          mp1: crew?.mp1 || '-',
-          mp2: crew?.mp2 || '-',
+          armada: assignedArmada,
+          assignRule,
+          assignRuleType,
+          opt: '-',
+          mp1: '-',
+          mp2: '-',
           shift: shiftNum,
           waktu: rowWaktu,
           tanggal: targetDate,
@@ -36897,6 +37014,46 @@ Keterangan : ${keterangan}`;
           isDuplicate,
           selected: !isDuplicate
         };
+      });
+
+      // Tahap 2: Bagi rata sisa unit ke armada LT aktif di masing-masing cluster
+      // Khusus Cluster Utara: keluarkan LT2541 dari pool bagi rata agar sisa unit dibagi ke LT Utara lainnya
+      _acSchUploadPreviewRows = draftRows.map((row) => {
+        if (!row.armada) {
+          const clusterPool = _getClusterActiveLtArmadas(row.cluster);
+          let candidatePool = clusterPool;
+          if (row.cluster.toLowerCase() === 'utara') {
+            const utaraNon2541 = clusterPool.filter(lt => lt !== 'LT2541');
+            if (utaraNon2541.length > 0) candidatePool = utaraNon2541;
+          }
+
+          let chosenLt = candidatePool[0] || 'LT2535';
+          let minLoad = Infinity;
+          candidatePool.forEach((lt) => {
+            const curLoad = getLoad(existingAcLoadMap, row.cluster, row.shift, lt);
+            if (curLoad < minLoad) {
+              minLoad = curLoad;
+              chosenLt = lt;
+            }
+          });
+
+          row.armada = chosenLt;
+          row.assignRule = (row.cluster.toLowerCase() === 'utara' && candidatePool.length < clusterPool.length)
+            ? 'Bagi Rata LT Utara'
+            : 'Bagi Rata LT';
+          row.assignRuleType = 'balance';
+          if (!row.isDuplicate) {
+            bumpLoad(existingAcLoadMap, row.cluster, row.shift, chosenLt);
+          }
+        }
+
+        const crew = (typeof getPersonnelForArmada === 'function')
+          ? getPersonnelForArmada(row.armada, row.cluster, row.shift, targetDate)
+          : { opt: '-', mp1: '-', mp2: '-' };
+        row.opt = crew?.opt || '-';
+        row.mp1 = crew?.mp1 || '-';
+        row.mp2 = crew?.mp2 || '-';
+        return row;
       });
 
       renderAcSchUploadPreviewTable();
@@ -36995,8 +37152,11 @@ Keterangan : ${keterangan}`;
                 <span class="block text-[10px] text-slate-400 truncate max-w-[140px]">${escapeHtml(r.lokasi)}</span>
               </td>
               <td class="py-2 px-2.5">
-                <span class="font-mono font-bold text-teal-700">${escapeHtml(r.armada)}</span>
-                <span class="block text-[10px] text-slate-400 truncate max-w-[140px]">${escapeHtml(crewLabel)}</span>
+                <div class="flex items-center flex-wrap gap-1">
+                  <span class="font-mono font-bold text-teal-700">${escapeHtml(r.armada)}</span>
+                  ${r.assignRule ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${r.assignRuleType === 'lt2541' ? 'bg-violet-100 text-violet-700' : (r.assignRuleType === 'digger' ? 'bg-amber-100 text-amber-800' : 'bg-sky-50 text-sky-700')}">${escapeHtml(r.assignRule)}</span>` : ''}
+                </div>
+                <span class="block text-[10px] text-slate-400 truncate max-w-[160px]">${escapeHtml(crewLabel)}</span>
               </td>
               <td class="py-2 px-2.5 text-center whitespace-nowrap">${statusBadge}</td>
             </tr>
