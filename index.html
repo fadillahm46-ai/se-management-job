@@ -36826,10 +36826,18 @@ Keterangan : ${keterangan}`;
     function recomputeAcSchUploadPreview() {
       const targetDate = document.getElementById('ac-upload-target-date')?.value || state.lubetruckState?.filterDate || getEffectiveTodayString();
 
-      const masterMap = (typeof getAllMasterUnitsComprehensive === 'function') ? getAllMasterUnitsComprehensive() : new Map();
+      const masterRaw = (typeof getAllMasterUnitsComprehensive === 'function') ? getAllMasterUnitsComprehensive() : [];
+      const masterMap = new Map();
       const masterCompactMap = new Map();
-      masterMap.forEach((uObj, k) => {
-        masterCompactMap.set(String(k).replace(/[^A-Z0-9]/g, ''), uObj);
+      const masterList = Array.isArray(masterRaw)
+        ? masterRaw
+        : (masterRaw instanceof Map ? Array.from(masterRaw.values()) : []);
+      masterList.forEach((uObj) => {
+        if (!uObj) return;
+        const lb = String(uObj.lambung || uObj.no_lambung || uObj.unit || '').toUpperCase().trim();
+        if (!lb) return;
+        masterMap.set(lb, uObj);
+        masterCompactMap.set(lb.replace(/[^A-Z0-9]/g, ''), uObj);
       });
 
       // Cek unit yang sudah ada di SCH Air Cleaner pada tanggal yang sama (antrean aktif + riwayat selesai)
