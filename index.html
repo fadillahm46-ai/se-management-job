@@ -36772,11 +36772,40 @@ Keterangan : ${keterangan}`;
     function _getClusterActiveLtArmadas(clusterName) {
       const normCluster = String(clusterName || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
       const normLower = normCluster.toLowerCase();
+      const armadaList = (Array.isArray(state.masterArmada) && state.masterArmada.length > 0)
+        ? state.masterArmada
+        : (typeof DEFAULT_MASTER_ARMADA !== 'undefined' ? DEFAULT_MASTER_ARMADA : []);
+
+      // Helper cek apakah armada termasuk daerah Workshop (tidak boleh masuk pembagian SCH upload Excel)
+      const isWorkshopArmada = (unitCode) => {
+        const uUp = String(unitCode || '').toUpperCase().trim();
+        if (!uUp) return false;
+        const rec = armadaList.find(a => String(a?.unit || '').toUpperCase().trim() === uUp);
+        if (rec) {
+          const cl = String(rec.cluster || '').toLowerCase();
+          const lok = String(rec.lokasi || '').toLowerCase();
+          if (cl.includes('workshop') || lok.includes('workshop')) return true;
+        }
+        return false;
+      };
+
+      // Khusus Cluster Selatan: hanya 3 LT lapangan (LT2622, LT2530, LT2535), tanpa LT Workshop
+      if (normLower === 'selatan') {
+        const selatanAllowed = ['LT2622', 'LT2530', 'LT2535'];
+        const activeSelatan = selatanAllowed.filter(u => {
+          const rec = armadaList.find(a => String(a?.unit || '').toUpperCase().trim() === u);
+          if (!rec) return true;
+          return rec.status !== 'Breakdown' && rec.status !== 'Non-Aktif' && rec.statusAktif !== false;
+        });
+        return activeSelatan.length > 0 ? activeSelatan : selatanAllowed;
+      }
+
       const result = [];
       const seen = new Set();
       const pushUnique = (u) => {
         const clean = String(u || '').toUpperCase().trim();
         if (!clean || clean === '-' || clean === 'UNASSIGNED' || seen.has(clean)) return;
+        if (isWorkshopArmada(clean)) return;
         seen.add(clean);
         result.push(clean);
       };
@@ -36791,23 +36820,22 @@ Keterangan : ${keterangan}`;
         assignedStr.split(',').forEach(s => pushUnique(s));
       }
 
-      // 2. Lengkapi dari Master Armada LT yang aktif di cluster ini
-      const armadaList = (Array.isArray(state.masterArmada) && state.masterArmada.length > 0)
-        ? state.masterArmada
-        : (typeof DEFAULT_MASTER_ARMADA !== 'undefined' ? DEFAULT_MASTER_ARMADA : []);
+      // 2. Lengkapi dari Master Armada LT yang aktif di cluster ini (kecualikan daerah Workshop)
       armadaList.forEach(a => {
         if (!a) return;
         const isLt = (String(a.typeUnit || a.tipe || '').toLowerCase().includes('lube') || String(a.unit || '').toUpperCase().startsWith('LT'));
         const isActive = (a.status !== 'Breakdown' && a.status !== 'Non-Aktif' && a.statusAktif !== false);
         if (!isLt || !isActive) return;
         const aCluster = String(a.cluster || '').replace(/^KGU\s+/i, '').trim().toLowerCase();
+        const aLokasi = String(a.lokasi || '').toLowerCase();
+        if (aCluster.includes('workshop') || aLokasi.includes('workshop')) return;
         const aParent = (typeof getParentCluster === 'function') ? String(getParentCluster(a.cluster) || '').toLowerCase() : aCluster;
         if (aCluster === normLower || aParent === normLower) {
           pushUnique(a.unit);
         }
       });
 
-      // 3. Fallback jika cluster belum punya armada LT aktif
+      // 3. Fallback jika cluster belum punya armada LT aktif (tetap kecualikan daerah Workshop)
       if (result.length === 0) {
         armadaList.forEach(a => {
           if (!a) return;
@@ -36816,7 +36844,7 @@ Keterangan : ${keterangan}`;
           if (isLt && isActive) pushUnique(a.unit);
         });
       }
-      return result.length > 0 ? result : ['LT2535'];
+      return result.length > 0 ? result : ['LT2622', 'LT2530', 'LT2535'];
     }
 
     function _resolveClusterLtDefaultArmada(clusterName) {
