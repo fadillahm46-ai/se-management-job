@@ -2254,7 +2254,7 @@
             </button>
 
             <button onclick="navigateTab('orders')" id="nav-btn-mp-order"
-              class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
+              class="hidden w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
               <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01">
@@ -2291,7 +2291,7 @@
             </button>
 
             <button onclick="navigateTab('job-requests')" id="nav-btn-admin-jobreq"
-              class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
+              class="hidden w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
               <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
@@ -2306,7 +2306,7 @@
                   d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01">
                 </path>
               </svg>
-              <span id="nav-text-order">Order Lapangan</span>
+              <span id="nav-text-order">Penyelesaian Job</span>
             </button>
           </div>
         </div>
@@ -4145,8 +4145,18 @@
               </button>
             </div>
 
-            <!-- Tombol Unduh, Salin SCH, dan Edit/Hapus Masal di Header Menu Kanan Sesuai Permintaan Pengguna -->
-            <div class="flex items-center space-x-2 shrink-0">
+            <!-- Tombol Upload (Khusus Admin SCH Air Cleaner), Unduh, Salin SCH, dan Edit/Hapus Masal di Header Menu Kanan -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" id="btn-upload-sch-aircleaner" onclick="openUploadSchAirCleanerModal()"
+                title="Upload Excel daftar No Unit untuk didaftarkan otomatis ke SCH Air Cleaner (Admin)"
+                class="hidden px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs items-center space-x-1.5 transition shadow-2xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12">
+                  </path>
+                </svg>
+                <span>Upload Excel</span>
+              </button>
               <button type="button" onclick="downloadExcelData('LT')"
                 title="Unduh data tabel dalam format Excel (.xlsx)"
                 class="btn-export-excel px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1.5 transition shadow-2xs cursor-pointer">
@@ -4644,11 +4654,11 @@
         <!-- ================================================================== -->
         <div id="tab-orders" class="tab-pane hidden py-3 md:py-6 flex flex-col items-center">
 
-          <!-- KOTAK PILIHAN / TAB SWITCHER: FORM ORDER vs PENYELESAIAN JOB (BANTU MP) -->
-          <div id="order-tab-switcher-wrapper" class="w-full max-w-2xl mx-auto mb-4 flex items-center justify-center">
+          <!-- KOTAK PILIHAN / TAB SWITCHER (Disembunyikan: Form Order Lapangan dihapus, khusus Admin langsung Penyelesaian Job) -->
+          <div id="order-tab-switcher-wrapper" class="hidden w-full max-w-2xl mx-auto mb-4 flex items-center justify-center">
             <div class="inline-flex p-1.5 rounded-2xl bg-slate-200/80 border border-slate-300/80 shadow-xs space-x-1.5">
               <button type="button" id="btn-order-tab-form" onclick="switchOrderSubtab('form')"
-                class="px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all shadow-xs bg-white text-slate-900 cursor-pointer">
+                class="hidden px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all shadow-xs bg-white text-slate-900 cursor-pointer">
                 Form Order Lapangan
               </button>
               <button type="button" id="btn-order-tab-direct" onclick="switchOrderSubtab('direct')"
@@ -4658,9 +4668,9 @@
             </div>
           </div>
 
-          <!-- SUBPANE 1: FORM ORDER (Alur masuk ke Job Request & di-done-kan tim lapangan) -->
+          <!-- SUBPANE 1: FORM ORDER (Dinonaktifkan di semua akses) -->
           <div id="order-subpane-form"
-            class="bg-white p-6 md:p-8 rounded-3xl border border-slate-200/80 shadow-xs w-full max-w-2xl mx-auto">
+            class="hidden bg-white p-6 md:p-8 rounded-3xl border border-slate-200/80 shadow-xs w-full max-w-2xl mx-auto">
             <div class="flex items-center justify-between mb-6">
               <h3 class="text-base font-extrabold text-slate-900">Form Permintaan Lapangan (Order)</h3>
               <button type="button" onclick="resetOrderForm()" title="Reset formulir order"
@@ -7235,9 +7245,9 @@
               </div>
             </div>
 
-            <!-- 2. Job Request (Persegi - Dipindah ke dalam Lainnya untuk Mode HP Admin) -->
+            <!-- 2. Job Request (Dihilangkan di semua akses) -->
             <div onclick="navigateTab('job-requests')"
-              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              class="hidden bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex-col justify-between cursor-pointer space-y-3">
               <div
                 class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100/80 shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -7250,11 +7260,11 @@
               </div>
             </div>
 
-            <!-- 3. Order Lapangan (Persegi) -->
-            <div onclick="navigateTab('orders')"
-              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+            <!-- 3. Penyelesaian Job (Khusus Admin) -->
+            <div id="more-page-penyelesaian-job" onclick="navigateTab('orders')"
+              class="hidden bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex-col justify-between cursor-pointer space-y-3">
               <div
-                class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100/80 shrink-0">
+                class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01">
@@ -7262,7 +7272,7 @@
                 </svg>
               </div>
               <div>
-                <h4 class="text-xs font-black text-slate-900 leading-tight">Order Lapangan</h4>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Penyelesaian Job</h4>
               </div>
             </div>
 
@@ -8848,9 +8858,9 @@
           <span class="font-extrabold text-slate-900 text-xs">Profil Pengguna</span>
         </button>
 
-        <!-- 2. Job Request -->
+        <!-- 2. Job Request (Dihilangkan di semua akses) -->
         <button type="button" onclick="selectMoreMenuTab('job-requests')"
-          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50/70 border border-slate-200/70 hover:border-amber-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          class="hidden flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50/70 border border-slate-200/70 hover:border-amber-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
           <div
             class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mb-2 group-hover:scale-105 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -8861,9 +8871,9 @@
           <span class="font-extrabold text-slate-900 text-xs">Job Request</span>
         </button>
 
-        <!-- 3. Order Lapangan -->
-        <button type="button" onclick="selectMoreMenuTab('orders')"
-          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/70 hover:border-emerald-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+        <!-- 3. Penyelesaian Job (Khusus Admin) -->
+        <button id="more-modal-penyelesaian-job" type="button" onclick="selectMoreMenuTab('orders')"
+          class="hidden flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/70 hover:border-emerald-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
           <div
             class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2 group-hover:scale-105 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -8872,7 +8882,7 @@
               </path>
             </svg>
           </div>
-          <span class="font-extrabold text-slate-900 text-xs">Order Lapangan</span>
+          <span class="font-extrabold text-slate-900 text-xs">Penyelesaian Job</span>
         </button>
 
         <!-- 3. Log PICA Kendala -->
@@ -10954,6 +10964,106 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3I: UPLOAD EXCEL SCH AIR CLEANER (Admin Only - Format Waktu & Unit) -->
+  <div id="modal-upload-sch-aircleaner"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl text-left border border-slate-100 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-gradient-to-r from-sky-50 to-emerald-50/50 shrink-0">
+        <div class="flex items-center space-x-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-xs shrink-0">
+            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm font-extrabold text-slate-900 truncate">Upload Excel SCH Air Cleaner</h3>
+            <p class="text-[11px] text-slate-500">Isi kolom <b>Waktu</b> dan <b>Unit</b> sesuai template — tipe, cluster, lokasi, armada &amp; personil otomatis dibaca dari Master &amp; Roster.</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeUploadSchAirCleanerModal()"
+          class="w-8 h-8 rounded-xl bg-white/80 hover:bg-slate-200/80 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-1">Tanggal Jadwal SCH</label>
+          <input type="date" id="ac-upload-target-date" onchange="recomputeAcSchUploadPreview()"
+            class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-200 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+
+        <div class="p-3.5 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center space-x-3 min-w-0">
+            <label for="ac-sch-excel-file-input"
+              class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs inline-flex items-center space-x-1.5 transition shadow-xs cursor-pointer shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+              </svg>
+              <span>Pilih File Excel</span>
+            </label>
+            <input type="file" id="ac-sch-excel-file-input" accept=".xlsx,.xls,.csv" class="hidden"
+              onchange="handleAcSchExcelFileChange(event)">
+            <div class="min-w-0">
+              <p id="ac-sch-upload-filename" class="text-xs font-bold text-slate-700 truncate">Belum ada file dipilih (.xlsx / .xls / .csv)</p>
+              <p class="text-[10px] text-slate-500">Format tabel: kolom <b>WAKTU</b> &amp; <b>UNIT</b> (daftar waktu rencana tersedia di Sheet 2 Template).</p>
+            </div>
+          </div>
+          <button type="button" onclick="downloadAcSchUploadTemplate()"
+            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-[11px] inline-flex items-center space-x-1 transition cursor-pointer shrink-0">
+            <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+            </svg>
+            <span>Template</span>
+          </button>
+        </div>
+
+        <div id="ac-sch-upload-summary" class="hidden flex flex-wrap items-center gap-2 text-[11px] font-bold"></div>
+
+        <div id="ac-sch-upload-preview-wrap" class="hidden rounded-2xl border border-slate-200 overflow-hidden">
+          <div class="max-h-64 overflow-y-auto">
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead class="bg-slate-50 text-slate-600 sticky top-0 z-10 border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-2.5 w-8 text-center">
+                    <input type="checkbox" id="ac-sch-upload-select-all" checked onchange="toggleAllAcSchUploadRows(this.checked)"
+                      class="rounded border-slate-300 text-sky-600 cursor-pointer">
+                  </th>
+                  <th class="py-2 px-2.5">Waktu</th>
+                  <th class="py-2 px-2.5">No Unit</th>
+                  <th class="py-2 px-2.5">Type Unit</th>
+                  <th class="py-2 px-2.5">Cluster &amp; Lokasi</th>
+                  <th class="py-2 px-2.5">Armada &amp; Personil</th>
+                  <th class="py-2 px-2.5 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody id="ac-sch-upload-preview-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3 shrink-0">
+        <span id="ac-sch-upload-footer-note" class="text-[11px] text-slate-500">Pilih file Excel berisi tabel Waktu &amp; Unit.</span>
+        <div class="flex items-center space-x-2">
+          <button type="button" onclick="closeUploadSchAirCleanerModal()"
+            class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold text-xs transition cursor-pointer">
+            Batal
+          </button>
+          <button type="button" id="btn-confirm-upload-sch-ac" onclick="confirmUploadSchAirCleaner()" disabled
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs transition shadow-xs cursor-pointer">
+            Daftarkan ke SCH
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -17699,6 +17809,19 @@
       const btnInputLt = document.getElementById('btn-input-request-lt');
       const btnInputWt = document.getElementById('btn-input-request-wt');
 
+      // Kartu Penyelesaian Job di Mobile More (Khusus Admin)
+      ['more-page-penyelesaian-job', 'more-modal-penyelesaian-job'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (isAdminRole) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      });
+
       if (user.role === 'admin') {
         // Mode Admin
         if (secHome) secHome.classList.remove('hidden');
@@ -17707,10 +17830,9 @@
         if (navGroupMp) navGroupMp.classList.add('hidden');
         if (btnNavLt) btnNavLt.classList.remove('hidden');
         if (btnNavWt) btnNavWt.classList.remove('hidden');
-        if (btnNavJobReq) btnNavJobReq.classList.remove('hidden');
-        if (textNavJobReq) textNavJobReq.textContent = 'Job Request';
+        if (btnNavJobReq) btnNavJobReq.classList.add('hidden'); // Job Request dihilangkan di semua akses
         if (btnNavOrder) btnNavOrder.classList.remove('hidden');
-        if (textNavOrder) textNavOrder.textContent = 'Order Lapangan';
+        if (textNavOrder) textNavOrder.textContent = 'Penyelesaian Job';
 
         if (secMonitoring) secMonitoring.classList.remove('hidden');
         if (navGroupAdminMon) navGroupAdminMon.classList.remove('hidden');
@@ -17728,8 +17850,8 @@
 
         if (ltSearchContainer) ltSearchContainer.classList.remove('hidden');
         if (wtSearchContainer) wtSearchContainer.classList.remove('hidden');
-        if (btnInputLt) btnInputLt.classList.remove('hidden');
-        if (btnInputWt) btnInputWt.classList.remove('hidden');
+        if (btnInputLt) btnInputLt.classList.add('hidden');
+        if (btnInputWt) btnInputWt.classList.add('hidden');
         if (btnDashJumpJadwal) btnDashJumpJadwal.classList.remove('hidden');
 
         // Mobile Nav Admin: Beranda (1), Lubetruck (2), Water Truck (3), Riwayat Selesai (4), Lainnya (5)
@@ -17935,18 +18057,15 @@
         navigateTab('dashboard');
 
       } else if (user.role === 'user') {
-        // Mode User Lapangan:
-        // HANYA Form Order, Riwayat Order (Job Request), dan Profil Pengguna
+        // Mode User Lapangan: Job Request & Form Order Lapangan dihilangkan -> arahkan ke Profil
         if (secHome) secHome.classList.add('hidden');
-        if (secPekerjaan) secPekerjaan.classList.remove('hidden');
-        if (navGroupAdmin) navGroupAdmin.classList.remove('hidden');
+        if (secPekerjaan) secPekerjaan.classList.add('hidden');
+        if (navGroupAdmin) navGroupAdmin.classList.add('hidden');
         if (navGroupMp) navGroupMp.classList.add('hidden');
         if (btnNavLt) btnNavLt.classList.add('hidden');
         if (btnNavWt) btnNavWt.classList.add('hidden');
-        if (btnNavJobReq) btnNavJobReq.classList.remove('hidden');
-        if (textNavJobReq) textNavJobReq.textContent = 'Riwayat Order Saya';
-        if (btnNavOrder) btnNavOrder.classList.remove('hidden');
-        if (textNavOrder) textNavOrder.textContent = 'Form Permintaan (Order)';
+        if (btnNavJobReq) btnNavJobReq.classList.add('hidden');
+        if (btnNavOrder) btnNavOrder.classList.add('hidden');
 
         if (secMonitoring) secMonitoring.classList.add('hidden');
         if (secLainnya) secLainnya.classList.add('hidden');
@@ -17963,7 +18082,7 @@
         if (adminDash) adminDash.classList.add('hidden');
         if (mpDash) mpDash.classList.add('hidden');
 
-        // Mobile Nav User: Form Order, Riwayat Order, Profil
+        // Mobile Nav User: Profil
         if (mobDashboard) mobDashboard.classList.add('hidden');
         if (mobLt) mobLt.classList.add('hidden');
         if (mobWt) mobWt.classList.add('hidden');
@@ -17972,21 +18091,21 @@
         if (mobMpUnsched) mobMpUnsched.classList.add('hidden');
         if (mobMpComp) mobMpComp.classList.add('hidden');
         if (mobMpMore) mobMpMore.classList.add('hidden');
-        if (mobOrder) mobOrder.classList.remove('hidden');
-        if (mobJobReq) mobJobReq.classList.remove('hidden');
+        if (mobOrder) mobOrder.classList.add('hidden');
+        if (mobJobReq) mobJobReq.classList.add('hidden');
         if (mobProfile) mobProfile.classList.remove('hidden');
 
         syncAllDateFiltersToToday();
-        navigateTab('orders');
+        navigateTab('profile');
 
       } else {
-        // Mode Manpower (Oilman & Washingman)
+        // Mode Manpower (Oilman & Washingman): Job Request & Form Order dihilangkan
         if (secHome) secHome.classList.remove('hidden');
         if (secPekerjaan) secPekerjaan.classList.remove('hidden');
         if (navGroupAdmin) navGroupAdmin.classList.add('hidden');
         if (navGroupMp) navGroupMp.classList.remove('hidden');
         const btnNavMpOrder = document.getElementById('nav-btn-mp-order');
-        if (btnNavMpOrder) btnNavMpOrder.classList.remove('hidden');
+        if (btnNavMpOrder) btnNavMpOrder.classList.add('hidden');
         if (secMonitoring) secMonitoring.classList.remove('hidden');
         if (navGroupAdminMon) navGroupAdminMon.classList.add('hidden');
         if (navGroupMpMon) navGroupMpMon.classList.remove('hidden');
@@ -18031,11 +18150,7 @@
         const mobCompLblMp = document.getElementById('mob-nav-comp-label');
         if (mobCompLblMp) mobCompLblMp.textContent = 'Riwayat';
         // Mobile Nav Manpower:
-        // 1. Beranda (1)
-        // 2. Schedule (2)
-        // 3. Form Order (3) -> langsung ke Form Penyelesaian Job Lapangan
-        // 4. Riwayat (4)
-        // 5. Lainnya (5)
+        // 1. Beranda (1), 2. Schedule (2), 3. Riwayat (3), 4. Lainnya (4) (Job Request & Form Order dihilangkan)
         if (mobDashboard) {
           mobDashboard.classList.remove('hidden');
           mobDashboard.style.order = '1';
@@ -18045,16 +18160,16 @@
           mobMpSched.style.order = '2';
         }
         if (mobOrder) {
-          mobOrder.classList.remove('hidden');
-          mobOrder.style.order = '3';
+          mobOrder.classList.add('hidden');
+          mobOrder.style.order = '';
         }
         if (mobMpComp) {
           mobMpComp.classList.remove('hidden');
-          mobMpComp.style.order = '4';
+          mobMpComp.style.order = '3';
         }
         if (mobMpMore) {
           mobMpMore.classList.remove('hidden');
-          mobMpMore.style.order = '5';
+          mobMpMore.style.order = '4';
         }
         if (mobLt) mobLt.classList.add('hidden');
         if (mobWt) mobWt.classList.add('hidden');
@@ -19649,10 +19764,19 @@
         tabKey = 'master-data';
       }
 
-      // Perlindungan hak akses role
+      // Perlindungan hak akses role:
+      // - Menu Job Request (job-requests / lt-unschedule / wt-unschedule) dihilangkan di SEMUA akses
+      // - Form Order Lapangan dihilangkan di SEMUA akses; tab 'orders' (Penyelesaian Job) HANYA untuk Admin
+      if (tabKey === 'job-requests' || tabKey === 'lt-unschedule' || tabKey === 'wt-unschedule') {
+        tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
+      }
+      if (tabKey === 'orders' && state.currentUser?.role !== 'admin') {
+        tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
+      }
+
       if (state.currentUser?.role === 'user') {
-        if (tabKey !== 'orders' && tabKey !== 'job-requests' && tabKey !== 'completed' && tabKey !== 'profile') {
-          tabKey = 'orders';
+        if (tabKey !== 'completed' && tabKey !== 'profile') {
+          tabKey = 'profile';
         }
       } else if (state.currentUser?.role === 'cmc') {
         // Akun CMC HANYA diizinkan membuka Lubetruck, Water Truck, Riwayat Selesai, dan Profil
@@ -19665,17 +19789,13 @@
           tabKey = 'dashboard';
         }
       } else if (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'oilman') {
-        // Oilman TIDAK memiliki akses ke Monitoring Ceklist Washing (khusus Washingman & Admin)
-        if (tabKey === 'wash-checklist-monitor' || tabKey === 'master-data') {
+        // Oilman TIDAK memiliki akses ke Monitoring Ceklist Washing, Master Data, maupun Penyelesaian Job Admin
+        if (tabKey === 'wash-checklist-monitor' || tabKey === 'master-data' || tabKey === 'orders') {
           tabKey = 'dashboard';
-        } else if (tabKey === 'job-requests' || tabKey === 'lt-unschedule' || tabKey === 'wt-unschedule') {
-          tabKey = 'orders';
         }
       } else if (state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'washingman') {
-        if (tabKey === 'master-data') {
+        if (tabKey === 'master-data' || tabKey === 'orders') {
           tabKey = 'dashboard';
-        } else if (tabKey === 'job-requests' || tabKey === 'lt-unschedule' || tabKey === 'wt-unschedule') {
-          tabKey = 'orders';
         }
       }
 
@@ -24871,6 +24991,7 @@
           try { btn.blur(); } catch (e) { }
         }
       });
+      if (typeof syncAcSchUploadButtonVisibility === 'function') syncAcSchUploadButtonVisibility();
       const ltCont = document.getElementById('lt-schedule-table-container');
       if (ltCont && typeof showTableLazyLoading === 'function') {
         showTableLazyLoading(ltCont, `Memuat antrean jadwal (${cat})...`, 'emerald', 8);
@@ -26834,6 +26955,7 @@
       const isOilman = (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'oilman');
       const today = getEffectiveTodayString();
       const activeCat = state.lubetruckState.activeCategory;
+      if (typeof syncAcSchUploadButtonVisibility === 'function') syncAcSchUploadButtonVisibility();
       const isTopUp = (activeCat === 'topup');
       const tomorrow = (typeof getTomorrowDateStr === 'function') ? getTomorrowDateStr(today) : today;
 
@@ -36441,6 +36563,554 @@ Keterangan : ${keterangan}`;
       });
     }
     window.handleArmadaSelectChange = handleArmadaSelectChange;
+
+    // =========================================================================
+    // MODUL UPLOAD EXCEL SCH AIR CLEANER (KHUSUS ADMIN - CUKUP NO UNIT SAJA)
+    // =========================================================================
+    let _acSchUploadRawUnits = [];
+    let _acSchUploadPreviewRows = [];
+
+    function syncAcSchUploadButtonVisibility() {
+      const btn = document.getElementById('btn-upload-sch-aircleaner');
+      if (!btn) return;
+      const isAdmin = (state.currentUser?.role === 'admin');
+      const isAcCat = (state.lubetruckState?.activeCategory === 'aircleaner');
+      if (isAdmin && isAcCat) {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+      } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
+      }
+    }
+    window.syncAcSchUploadButtonVisibility = syncAcSchUploadButtonVisibility;
+
+    function openUploadSchAirCleanerModal() {
+      if (state.currentUser?.role !== 'admin') {
+        showToast('Akses ditolak: Hanya Admin yang dapat mengupload SCH Air Cleaner.', 'warning');
+        return;
+      }
+      _acSchUploadRawUnits = [];
+      _acSchUploadPreviewRows = [];
+
+      const dateInp = document.getElementById('ac-upload-target-date');
+      const fileInp = document.getElementById('ac-sch-excel-file-input');
+      const fnameEl = document.getElementById('ac-sch-upload-filename');
+      const sumEl = document.getElementById('ac-sch-upload-summary');
+      const wrapEl = document.getElementById('ac-sch-upload-preview-wrap');
+      const tbodyEl = document.getElementById('ac-sch-upload-preview-tbody');
+      const btnConfirm = document.getElementById('btn-confirm-upload-sch-ac');
+      const noteEl = document.getElementById('ac-sch-upload-footer-note');
+
+      const curDate = document.getElementById('lt-filter-date')?.value || state.lubetruckState?.filterDate || getEffectiveTodayString();
+      if (dateInp) dateInp.value = curDate;
+      if (fileInp) fileInp.value = '';
+      if (fnameEl) fnameEl.textContent = 'Belum ada file dipilih (.xlsx / .xls / .csv)';
+      if (sumEl) { sumEl.classList.add('hidden'); sumEl.innerHTML = ''; }
+      if (wrapEl) wrapEl.classList.add('hidden');
+      if (tbodyEl) tbodyEl.innerHTML = '';
+      if (btnConfirm) { btnConfirm.disabled = true; btnConfirm.textContent = 'Daftarkan ke SCH'; }
+      if (noteEl) noteEl.textContent = 'Pilih file Excel berisi tabel Waktu & Unit.';
+
+      toggleModal('modal-upload-sch-aircleaner', true);
+    }
+    window.openUploadSchAirCleanerModal = openUploadSchAirCleanerModal;
+
+    function closeUploadSchAirCleanerModal() {
+      toggleModal('modal-upload-sch-aircleaner', false);
+    }
+    window.closeUploadSchAirCleanerModal = closeUploadSchAirCleanerModal;
+
+    function downloadAcSchUploadTemplate() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Library Excel belum siap.', 'error');
+        return;
+      }
+      const acPresets = (typeof SCHEDULED_TIME_PRESETS !== 'undefined' && SCHEDULED_TIME_PRESETS.aircleaner)
+        ? SCHEDULED_TIME_PRESETS.aircleaner
+        : {
+          shift1: ['08:00 s/d 09:00', '12:00 s/d 13:00', '16:00 s/d 16:12'],
+          shift2: ['20:00 s/d 21:00', '00:00 s/d 01:00']
+        };
+
+      // Sheet 1: Format Tabel WAKTU & UNIT
+      const wsMain = XLSX.utils.aoa_to_sheet([
+        ['WAKTU', 'UNIT'],
+        [acPresets.shift1[0] || '08:00 s/d 09:00', 'EX2168'],
+        [acPresets.shift1[1] || '12:00 s/d 13:00', 'D85185'],
+        [acPresets.shift2[0] || '20:00 s/d 21:00', 'CT2514']
+      ]);
+      wsMain['!cols'] = [{ wch: 22 }, { wch: 18 }];
+
+      // Sheet 2: Daftar Waktu Rencana (Referensi)
+      const refRows = [['WAKTU RENCANA', 'SHIFT', 'KETERANGAN']];
+      (acPresets.shift1 || []).forEach((w, idx) => {
+        refRows.push([w, 'Shift 1', idx === 0 ? 'Copy-paste nilai waktu ini ke kolom WAKTU di Sheet SCH_AIR_CLEANER' : '']);
+      });
+      (acPresets.shift2 || []).forEach((w) => {
+        refRows.push([w, 'Shift 2', '']);
+      });
+      const wsRef = XLSX.utils.aoa_to_sheet(refRows);
+      wsRef['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 56 }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, wsMain, 'SCH_AIR_CLEANER');
+      XLSX.utils.book_append_sheet(wb, wsRef, 'DAFTAR_WAKTU_RENCANA');
+      XLSX.writeFile(wb, 'Template_Upload_SCH_AirCleaner.xlsx');
+    }
+    window.downloadAcSchUploadTemplate = downloadAcSchUploadTemplate;
+
+    function _normalizeAcScheduleWaktu(rawVal) {
+      let s = String(rawVal ?? '').trim();
+      if (!s) return '';
+      // Hapus embel-embel "(Shift 1)" / "(Shift 2)" jika user menyalin beserta keterangan shift
+      s = s.replace(/\s*\(?\s*shift\s*[12]\s*\)?/ig, '').trim();
+      // Normalisasi pemisah titik jam (08.00 -> 08:00) dan strip (08:00 - 09:00 -> 08:00 s/d 09:00)
+      const cleaned = s.replace(/(\d{1,2})\.(\d{2})/g, '$1:$2').replace(/\s*(?:-|–|—|sd|s\.d\.?|sampai)\s*/ig, ' s/d ').replace(/\s+/g, ' ').trim();
+      const presets = (typeof SCHEDULED_TIME_PRESETS !== 'undefined' && SCHEDULED_TIME_PRESETS.aircleaner?.all)
+        ? SCHEDULED_TIME_PRESETS.aircleaner.all
+        : ['08:00 s/d 09:00', '12:00 s/d 13:00', '16:00 s/d 16:12', '20:00 s/d 21:00', '00:00 s/d 01:00'];
+
+      const exact = presets.find(p => p.toLowerCase() === cleaned.toLowerCase());
+      if (exact) return exact;
+
+      // Cocokkan berdasarkan jam awal (misal "08:00" atau "8:00" -> "08:00 s/d 09:00")
+      const hmMatch = cleaned.match(/^(\d{1,2}):(\d{2})/);
+      if (hmMatch) {
+        const hh = hmMatch[1].padStart(2, '0');
+        const mm = hmMatch[2];
+        const prefix = `${hh}:${mm}`;
+        const byStart = presets.find(p => p.startsWith(prefix));
+        if (byStart && !cleaned.includes('s/d')) return byStart;
+        if (byStart && cleaned.replace(/^0/, '') === byStart.replace(/^0/, '')) return byStart;
+      }
+      return cleaned;
+    }
+
+    function _extractUnitCodesFromAcSheet(rows2d) {
+      if (!Array.isArray(rows2d) || rows2d.length === 0) return [];
+      const UNIT_HEADER_PAT = /^(no\.?\s*unit|unit|no\.?\s*lambung|lambung|cn|code\s*number|eq|equipment|kode\s*unit|alat\s*berat)$/i;
+      const WAKTU_HEADER_PAT = /^(waktu|waktu\s*rencana|jam|jam\s*rencana|time|jadwal\s*waktu|rencana\s*waktu)$/i;
+      const IGNORE_PAT = /^(no\.?|nomor|#|no\s*unit|unit|no\s*lambung|lambung|cn|code\s*number|eq|equipment|waktu|waktu\s*rencana|jam|daftar.*|schedule.*|sch.*|air\s*cleaner.*|tanggal.*|shift.*|cluster.*|lokasi.*|total.*|-)$/i;
+      const TIME_CELL_PAT = /\b\d{1,2}[:.]\d{2}\b/;
+
+      let unitCol = -1;
+      let waktuCol = -1;
+      let startRow = 0;
+      const maxHeaderScan = Math.min(rows2d.length, 6);
+      for (let r = 0; r < maxHeaderScan; r++) {
+        const row = Array.isArray(rows2d[r]) ? rows2d[r] : [];
+        let foundInRow = false;
+        for (let c = 0; c < row.length; c++) {
+          const val = String(row[c] ?? '').trim();
+          if (!val) continue;
+          if (unitCol < 0 && UNIT_HEADER_PAT.test(val)) {
+            unitCol = c;
+            foundInRow = true;
+          } else if (waktuCol < 0 && WAKTU_HEADER_PAT.test(val)) {
+            waktuCol = c;
+            foundInRow = true;
+          }
+        }
+        if (foundInRow) {
+          startRow = r + 1;
+          break;
+        }
+      }
+
+      // Jika header tidak ditemukan, deteksi otomatis kolom waktu & kolom unit dari pola isi sel
+      if (unitCol < 0 || waktuCol < 0) {
+        for (let r = startRow; r < Math.min(rows2d.length, 12); r++) {
+          const row = Array.isArray(rows2d[r]) ? rows2d[r] : [];
+          for (let c = 0; c < row.length; c++) {
+            const val = String(row[c] ?? '').trim();
+            if (!val || IGNORE_PAT.test(val) || /^\d{1,3}$/.test(val)) continue;
+            if (waktuCol < 0 && TIME_CELL_PAT.test(val)) {
+              waktuCol = c;
+              continue;
+            }
+            if (unitCol < 0 && c !== waktuCol && /[A-Za-z]/.test(val) && /\d/.test(val) && !TIME_CELL_PAT.test(val)) {
+              unitCol = c;
+              if (startRow === 0) startRow = r;
+            }
+          }
+          if (unitCol >= 0 && waktuCol >= 0) break;
+        }
+      }
+      if (unitCol < 0) unitCol = (waktuCol === 0) ? 1 : 0;
+
+      const seen = new Set();
+      const result = [];
+      let lastWaktu = '08:00 s/d 09:00';
+
+      for (let r = startRow; r < rows2d.length; r++) {
+        const row = Array.isArray(rows2d[r]) ? rows2d[r] : [];
+        if (waktuCol >= 0) {
+          const parsedWaktu = _normalizeAcScheduleWaktu(row[waktuCol]);
+          if (parsedWaktu) lastWaktu = parsedWaktu;
+        }
+        const rawCell = String(row[unitCol] ?? '').trim();
+        if (!rawCell) continue;
+        // Dukung pemisahan koma / titik koma / baris baru jika user menaruh beberapa unit di 1 sel
+        const tokens = rawCell.split(/[,;\n\r]+/).map(t => t.trim()).filter(Boolean);
+        tokens.forEach(tok => {
+          if (!tok || IGNORE_PAT.test(tok) || /^\d{1,3}$/.test(tok) || TIME_CELL_PAT.test(tok)) return;
+          const cleanCode = tok.toUpperCase().replace(/\s+/g, '');
+          if (cleanCode.length < 2) return;
+          if (!seen.has(cleanCode)) {
+            seen.add(cleanCode);
+            result.push({
+              unit: tok.toUpperCase().trim(),
+              waktu: lastWaktu || '08:00 s/d 09:00'
+            });
+          }
+        });
+      }
+      return result;
+    }
+
+    function _resolveClusterLtDefaultArmada(clusterName) {
+      const normCluster = String(clusterName || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
+      const assignedStr = state.clusterLtAssigned?.[normCluster] || '';
+      if (assignedStr) {
+        const first = assignedStr.split(',').map(s => s.trim().toUpperCase()).find(Boolean);
+        if (first) return first;
+      }
+      const armadaList = Array.isArray(state.masterArmada) ? state.masterArmada : [];
+      const ltInCluster = armadaList.find(a =>
+        (a.typeUnit === 'Lubetruck' || String(a.unit || '').toUpperCase().startsWith('LT')) &&
+        String(a.cluster || '').replace(/^KGU\s+/i, '').trim().toLowerCase() === normCluster.toLowerCase() &&
+        a.status !== 'Breakdown' && a.status !== 'Non-Aktif'
+      );
+      if (ltInCluster?.unit) return String(ltInCluster.unit).toUpperCase();
+      const anyLt = armadaList.find(a => a.typeUnit === 'Lubetruck' || String(a.unit || '').toUpperCase().startsWith('LT'));
+      return anyLt?.unit ? String(anyLt.unit).toUpperCase() : 'LT2535';
+    }
+
+    function handleAcSchExcelFileChange(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      if (typeof XLSX === 'undefined') {
+        showToast('Library Excel (XLSX) belum termuat.', 'error');
+        return;
+      }
+      const fnameEl = document.getElementById('ac-sch-upload-filename');
+      if (fnameEl) fnameEl.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = new Uint8Array(ev.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const firstSheet = wb.SheetNames[0];
+          const ws = wb.Sheets[firstSheet];
+          const rows2d = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          const unitCodes = _extractUnitCodesFromAcSheet(rows2d);
+          if (unitCodes.length === 0) {
+            showToast('Tidak ditemukan nomor unit yang valid di file Excel tersebut.', 'warning');
+            _acSchUploadRawUnits = [];
+            recomputeAcSchUploadPreview();
+            return;
+          }
+          _acSchUploadRawUnits = unitCodes;
+          recomputeAcSchUploadPreview();
+        } catch (err) {
+          console.error('[Upload SCH Air Cleaner Parse Error]', err);
+          showToast('Gagal membaca file Excel: ' + (err.message || err), 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+    window.handleAcSchExcelFileChange = handleAcSchExcelFileChange;
+
+    function recomputeAcSchUploadPreview() {
+      const targetDate = document.getElementById('ac-upload-target-date')?.value || state.lubetruckState?.filterDate || getEffectiveTodayString();
+
+      const masterMap = (typeof getAllMasterUnitsComprehensive === 'function') ? getAllMasterUnitsComprehensive() : new Map();
+      const masterCompactMap = new Map();
+      masterMap.forEach((uObj, k) => {
+        masterCompactMap.set(String(k).replace(/[^A-Z0-9]/g, ''), uObj);
+      });
+
+      // Cek unit yang sudah ada di SCH Air Cleaner pada tanggal yang sama (antrean aktif + riwayat selesai)
+      const existingAcUnitsOnDate = new Set();
+      const checkExisting = (j) => {
+        if (!j) return;
+        const c = String(j.cat || '').toLowerCase().trim();
+        const jid = String(j.id || j.job_id || '').toUpperCase();
+        if (c !== 'aircleaner' && c !== 'air_cleaner' && c !== 'cac' && !jid.includes('-CAC-')) return;
+        const jDate = String(j.tanggal_rencana || j.tanggal || j.tanggal_eksekusi || '').split('T')[0];
+        if (jDate !== targetDate) return;
+        const nl = String(j.noLambung || j.no_lambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (nl) existingAcUnitsOnDate.add(nl);
+      };
+      (state.lubetruckState?.jobs || []).forEach(checkExisting);
+      (state.jobHistory || []).forEach(checkExisting);
+
+      _acSchUploadPreviewRows = _acSchUploadRawUnits.map((rawItem, idx) => {
+        const rawCode = (typeof rawItem === 'object' && rawItem !== null) ? rawItem.unit : rawItem;
+        const rowWaktu = ((typeof rawItem === 'object' && rawItem !== null && rawItem.waktu) ? rawItem.waktu : '08:00 s/d 09:00');
+        let shiftNum = (typeof detectShiftFromTimeString === 'function') ? detectShiftFromTimeString(rowWaktu) : null;
+        if (!shiftNum) {
+          const hm = String(rowWaktu).match(/^(\d{1,2})[:.]/);
+          const hVal = hm ? parseInt(hm[1], 10) : 8;
+          shiftNum = (hVal >= 17 || hVal < 5) ? 2 : 1;
+        }
+
+        const upperKey = String(rawCode).toUpperCase().trim();
+        const compactKey = upperKey.replace(/[^A-Z0-9]/g, '');
+        const matchedMaster = masterMap.get(upperKey) || masterCompactMap.get(compactKey) || null;
+
+        const finalUnit = matchedMaster ? String(matchedMaster.lambung).toUpperCase().trim() : upperKey;
+        const finalType = matchedMaster?.type || (typeof getUnitTypeFromMaster === 'function' ? getUnitTypeFromMaster(finalUnit, 'Unit') : 'Unit');
+        let finalCluster = String(matchedMaster?.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
+        if (finalCluster.toUpperCase() === 'ROM' || finalCluster.toUpperCase() === 'ROM AREA') finalCluster = 'Selatan';
+        const finalLokasi = matchedMaster?.lokasi || 'Pit Area';
+        const finalArmada = _resolveClusterLtDefaultArmada(finalCluster);
+        const crew = (typeof getPersonnelForArmada === 'function')
+          ? getPersonnelForArmada(finalArmada, finalCluster, shiftNum, targetDate)
+          : { opt: '-', mp1: '-', mp2: '-' };
+
+        const isDuplicate = existingAcUnitsOnDate.has(finalUnit.replace(/[^A-Z0-9]/g, ''));
+        return {
+          idx,
+          noLambung: finalUnit,
+          typeUnit: finalType,
+          cluster: finalCluster,
+          lokasi: finalLokasi,
+          armada: finalArmada,
+          opt: crew?.opt || '-',
+          mp1: crew?.mp1 || '-',
+          mp2: crew?.mp2 || '-',
+          shift: shiftNum,
+          waktu: rowWaktu,
+          tanggal: targetDate,
+          inMaster: Boolean(matchedMaster),
+          isDuplicate,
+          selected: !isDuplicate
+        };
+      });
+
+      renderAcSchUploadPreviewTable();
+    }
+    window.recomputeAcSchUploadPreview = recomputeAcSchUploadPreview;
+
+    function toggleAcSchUploadRow(idx, checked) {
+      if (_acSchUploadPreviewRows[idx]) {
+        _acSchUploadPreviewRows[idx].selected = Boolean(checked);
+        updateAcSchUploadFooter();
+      }
+    }
+    window.toggleAcSchUploadRow = toggleAcSchUploadRow;
+
+    function toggleAllAcSchUploadRows(checked) {
+      _acSchUploadPreviewRows.forEach(r => {
+        if (!r.isDuplicate) r.selected = Boolean(checked);
+      });
+      renderAcSchUploadPreviewTable();
+    }
+    window.toggleAllAcSchUploadRows = toggleAllAcSchUploadRows;
+
+    function updateAcSchUploadFooter() {
+      const selectedCount = _acSchUploadPreviewRows.filter(r => r.selected && !r.isDuplicate).length;
+      const btnConfirm = document.getElementById('btn-confirm-upload-sch-ac');
+      const noteEl = document.getElementById('ac-sch-upload-footer-note');
+      if (btnConfirm) {
+        btnConfirm.disabled = selectedCount === 0;
+        btnConfirm.textContent = selectedCount > 0 ? `Daftarkan ${selectedCount} Unit ke SCH` : 'Daftarkan ke SCH';
+      }
+      if (noteEl) {
+        noteEl.textContent = selectedCount > 0
+          ? `${selectedCount} unit siap didaftarkan ke SCH Air Cleaner (${document.getElementById('ac-upload-target-date')?.value || ''}).`
+          : (_acSchUploadPreviewRows.length > 0 ? 'Semua unit sudah terdaftar di SCH atau tidak dipilih.' : 'Pilih file Excel berisi tabel Waktu & Unit.');
+      }
+    }
+
+    function renderAcSchUploadPreviewTable() {
+      const sumEl = document.getElementById('ac-sch-upload-summary');
+      const wrapEl = document.getElementById('ac-sch-upload-preview-wrap');
+      const tbodyEl = document.getElementById('ac-sch-upload-preview-tbody');
+      const selAllEl = document.getElementById('ac-sch-upload-select-all');
+
+      if (!_acSchUploadPreviewRows.length) {
+        if (sumEl) { sumEl.classList.add('hidden'); sumEl.innerHTML = ''; }
+        if (wrapEl) wrapEl.classList.add('hidden');
+        if (tbodyEl) tbodyEl.innerHTML = '';
+        updateAcSchUploadFooter();
+        return;
+      }
+
+      const totalCount = _acSchUploadPreviewRows.length;
+      const readyCount = _acSchUploadPreviewRows.filter(r => !r.isDuplicate).length;
+      const dupCount = _acSchUploadPreviewRows.filter(r => r.isDuplicate).length;
+      const unknownCount = _acSchUploadPreviewRows.filter(r => !r.inMaster && !r.isDuplicate).length;
+
+      if (sumEl) {
+        sumEl.classList.remove('hidden');
+        sumEl.innerHTML = `
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Total: ${totalCount} Unit</span>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Siap Daftar: ${readyCount}</span>
+          ${dupCount > 0 ? `<span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Sudah di SCH: ${dupCount}</span>` : ''}
+          ${unknownCount > 0 ? `<span class="px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200">Belum di Master: ${unknownCount}</span>` : ''}
+        `;
+      }
+
+      if (wrapEl) wrapEl.classList.remove('hidden');
+      if (selAllEl) {
+        const selectable = _acSchUploadPreviewRows.filter(r => !r.isDuplicate);
+        selAllEl.checked = selectable.length > 0 && selectable.every(r => r.selected);
+      }
+
+      if (tbodyEl) {
+        tbodyEl.innerHTML = _acSchUploadPreviewRows.map((r, i) => {
+          const statusBadge = r.isDuplicate
+            ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Sudah di SCH</span>'
+            : (r.inMaster
+              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Siap (Master)</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold">Baru (Non-Master)</span>');
+          const crewLabel = [r.mp1, r.mp2].filter(x => x && x !== '-').join(', ') || r.opt || '-';
+          return `
+            <tr class="${r.isDuplicate ? 'bg-amber-50/40 opacity-65' : 'hover:bg-slate-50'}">
+              <td class="py-2 px-2.5 text-center">
+                <input type="checkbox" ${r.selected ? 'checked' : ''} ${r.isDuplicate ? 'disabled' : ''}
+                  onchange="toggleAcSchUploadRow(${i}, this.checked)"
+                  class="rounded border-slate-300 text-sky-600 cursor-pointer disabled:cursor-not-allowed">
+              </td>
+              <td class="py-2 px-2.5 whitespace-nowrap">
+                <span class="font-bold text-slate-800">${escapeHtml(r.waktu)}</span>
+                <span class="block text-[10px] font-bold ${r.shift === 2 ? 'text-indigo-600' : 'text-sky-600'}">Shift ${r.shift}</span>
+              </td>
+              <td class="py-2 px-2.5 font-mono font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(r.noLambung)}</td>
+              <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(r.typeUnit)}</td>
+              <td class="py-2 px-2.5">
+                <span class="font-bold text-slate-800">KGU ${escapeHtml(r.cluster)}</span>
+                <span class="block text-[10px] text-slate-400 truncate max-w-[140px]">${escapeHtml(r.lokasi)}</span>
+              </td>
+              <td class="py-2 px-2.5">
+                <span class="font-mono font-bold text-teal-700">${escapeHtml(r.armada)}</span>
+                <span class="block text-[10px] text-slate-400 truncate max-w-[140px]">${escapeHtml(crewLabel)}</span>
+              </td>
+              <td class="py-2 px-2.5 text-center whitespace-nowrap">${statusBadge}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+      updateAcSchUploadFooter();
+    }
+
+    async function confirmUploadSchAirCleaner() {
+      if (state.currentUser?.role !== 'admin') {
+        showToast('Akses ditolak: Hanya Admin yang dapat mendaftarkan SCH Air Cleaner.', 'warning');
+        return;
+      }
+      const chosen = _acSchUploadPreviewRows.filter(r => r.selected && !r.isDuplicate);
+      if (chosen.length === 0) {
+        showToast('Tidak ada unit terpilih untuk didaftarkan.', 'warning');
+        return;
+      }
+
+      const btnConfirm = document.getElementById('btn-confirm-upload-sch-ac');
+      if (btnConfirm) {
+        btnConfirm.disabled = true;
+        btnConfirm.textContent = `Mendaftarkan ${chosen.length} unit...`;
+      }
+
+      try {
+        const targetDate = chosen[0].tanggal;
+        const batchRows = [];
+        const newJobs = [];
+        const nowIso = new Date().toISOString();
+
+        chosen.forEach((row) => {
+          const baseObj = {
+            cat: 'aircleaner',
+            targetType: 'LT',
+            noLambung: row.noLambung,
+            typeUnit: row.typeUnit,
+            cluster: row.cluster,
+            lokasi: row.lokasi,
+            armada: row.armada,
+            ltUnit: row.armada,
+            opt: row.opt,
+            mp1: row.mp1,
+            mp2: row.mp2,
+            tanggal: row.tanggal,
+            shift: row.shift,
+            waktu: row.waktu,
+            status: 'scheduled',
+            isPending: false,
+            jamStart: '',
+            jamEnd: '',
+            durasi: null,
+            fotos: [],
+            keterangan: ''
+          };
+          const newId = (typeof generateScheduleJobId === 'function')
+            ? generateScheduleJobId(baseObj, row.tanggal, row.shift)
+            : `LT-CAC-${row.tanggal.split('-').reverse().join('')}-${row.shift}-${row.noLambung.replace(/[^A-Z0-9]/g, '')}`;
+          baseObj.id = newId;
+          newJobs.push(baseObj);
+
+          batchRows.push({
+            id: String(newId),
+            job_type: 'sch_lt',
+            cat: 'aircleaner',
+            tanggal: row.tanggal,
+            shift: parseInt(row.shift, 10) || 1,
+            cluster: row.cluster,
+            waktu_rencana: row.waktu,
+            type_unit: row.typeUnit,
+            no_lambung: row.noLambung,
+            lokasi: row.lokasi,
+            armada_unit: row.armada,
+            opt_name: row.opt || '-',
+            mp1: row.mp1 || '-',
+            mp2: row.mp2 || '-',
+            status: 'scheduled',
+            is_pending: false,
+            keterangan: '',
+            updated_at: nowIso
+          });
+        });
+
+        if (!state.lubetruckState) state.lubetruckState = { activeCategory: 'aircleaner', jobs: [] };
+        if (!Array.isArray(state.lubetruckState.jobs)) state.lubetruckState.jobs = [];
+
+        newJobs.forEach((job) => {
+          state.lubetruckState.jobs.push(job);
+          if (typeof registerJobToGlobalCache === 'function') registerJobToGlobalCache(job);
+        });
+
+        if (typeof saveDatabaseSync === 'function') saveDatabaseSync();
+
+        // Kirim 1 BATCH UPSERT ke tabel fisik jobs_lt (hemat Log Ingestion!)
+        if (state.supabaseClient && typeof batchUpsertJobsToSupabase === 'function') {
+          const { error } = await batchUpsertJobsToSupabase(batchRows);
+          if (error) {
+            console.warn('[Upload SCH Air Cleaner Supabase Warn]', error);
+            showToast(`${newJobs.length} unit ditambahkan lokal, namun sinkron Supabase terkendala: ${error.message}`, 'warning');
+          } else {
+            showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke SCH Air Cleaner (${targetDate})!`, 'success');
+          }
+        } else {
+          showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke SCH Air Cleaner (${targetDate})!`, 'success');
+        }
+
+        // Arahkan filter tanggal ke tanggal upload agar hasil langsung terlihat
+        state.lubetruckState.filterDate = targetDate;
+        const ltDateInp = document.getElementById('lt-filter-date');
+        if (ltDateInp) ltDateInp.value = targetDate;
+
+        closeUploadSchAirCleanerModal();
+        if (typeof notifyDataChanged === 'function') notifyDataChanged('jobs_updated');
+        renderLtScheduleTable();
+      } catch (err) {
+        console.error('[confirmUploadSchAirCleaner Error]', err);
+        showToast('Gagal mendaftarkan unit: ' + (err.message || err), 'error');
+        updateAcSchUploadFooter();
+      }
+    }
+    window.confirmUploadSchAirCleaner = confirmUploadSchAirCleaner;
 
     // Mekanisme Jadwal Waktu Operasional (Preset & Dropdown Pilihan)
     const SCHEDULED_TIME_PRESETS = {
@@ -52967,71 +53637,31 @@ Keterangan : ${keterangan}`;
     // CONTROLLER ORDER LAPANGAN & FORM PENYELESAIAN JOB (BANTU MP KHUSUS ADMIN)
     // ========================================================================
 
-    let currentOrderSubtab = 'form';
+    let currentOrderSubtab = 'direct';
 
     function initOrderSubtabView() {
       const switcherWrapper = document.getElementById('order-tab-switcher-wrapper');
-      const directTabBtn = document.getElementById('btn-order-tab-direct');
       const formPane = document.getElementById('order-subpane-form');
       const directPane = document.getElementById('order-subpane-direct');
       const titleEl = document.getElementById('title-direct-completion');
       const lblLt = document.getElementById('label-direct-radio-lt');
       const lblWt = document.getElementById('label-direct-radio-wt');
 
+      // Form Order Lapangan dihilangkan di semua akses; khusus Admin langsung tampil Penyelesaian Job
+      if (switcherWrapper) switcherWrapper.classList.add('hidden');
+      if (formPane) formPane.classList.add('hidden');
+      currentOrderSubtab = 'direct';
+
       const userRole = String(state.currentUser?.role || '').toLowerCase();
-      const isOilman = (userRole === 'mp_lt' || userRole === 'oilman');
-      const isWashingman = (userRole === 'mp_wt' || userRole === 'washingman');
-      const isManpower = isOilman || isWashingman;
-
-      if (isManpower) {
-        // Mode Oilman / Washingman:
-        // HANYA FORM PENYELESAIAN SAJA TANPA ADA FORM ORDERAN
-        if (switcherWrapper) switcherWrapper.classList.add('hidden');
-        if (formPane) formPane.classList.add('hidden');
+      if (userRole === 'admin') {
         if (directPane) directPane.classList.remove('hidden');
-        currentOrderSubtab = 'direct';
-
-        if (isOilman) {
-          if (titleEl) titleEl.textContent = 'Form Penyelesaian Job Lubetruck';
-          const rLt = document.querySelector('input[name="direct-tipe-service"][value="lubetruck"]');
-          if (rLt) rLt.checked = true;
-          const rWt = document.querySelector('input[name="direct-tipe-service"][value="watertruck"]');
-          if (rWt) rWt.checked = false;
-          if (lblWt) lblWt.classList.add('hidden');
-          if (lblLt) lblLt.classList.remove('hidden');
-          if (typeof handleDirectServiceTypeChange === 'function') handleDirectServiceTypeChange('lubetruck');
-        } else if (isWashingman) {
-          if (titleEl) titleEl.textContent = 'Form Penyelesaian Job Water Truck';
-          const rWt = document.querySelector('input[name="direct-tipe-service"][value="watertruck"]');
-          if (rWt) rWt.checked = true;
-          const rLt = document.querySelector('input[name="direct-tipe-service"][value="lubetruck"]');
-          if (rLt) rLt.checked = false;
-          if (lblLt) lblLt.classList.add('hidden');
-          if (lblWt) lblWt.classList.remove('hidden');
-          if (typeof handleDirectServiceTypeChange === 'function') handleDirectServiceTypeChange('watertruck');
-        }
-      } else if (userRole === 'user') {
-        if (switcherWrapper) switcherWrapper.classList.add('hidden');
-        if (formPane) formPane.classList.remove('hidden');
-        if (directPane) directPane.classList.add('hidden');
-        currentOrderSubtab = 'form';
-      } else {
-        // Admin: Pilihan Bebas Dua Subtab
-        if (switcherWrapper) switcherWrapper.classList.remove('hidden');
-        if (directTabBtn) directTabBtn.classList.remove('hidden');
         if (lblLt) lblLt.classList.remove('hidden');
         if (lblWt) lblWt.classList.remove('hidden');
         if (titleEl) titleEl.textContent = 'Penyelesaian Job Lapangan';
-
-        if (currentOrderSubtab === 'direct') {
-          if (formPane) formPane.classList.add('hidden');
-          if (directPane) directPane.classList.remove('hidden');
-        } else {
-          if (formPane) formPane.classList.remove('hidden');
-          if (directPane) directPane.classList.add('hidden');
-        }
         const curDirectSvc = document.querySelector('input[name="direct-tipe-service"]:checked')?.value || 'lubetruck';
         if (typeof handleDirectServiceTypeChange === 'function') handleDirectServiceTypeChange(curDirectSvc);
+      } else {
+        if (directPane) directPane.classList.add('hidden');
       }
 
       // Tanggal default diset ke hari ini jika belum terisi
@@ -53053,45 +53683,24 @@ Keterangan : ${keterangan}`;
       if (jamFinishEl && !jamFinishEl.value) jamFinishEl.value = '';
 
       populateDirectPersonnelDatalists();
-
-      if (currentOrderSubtab === 'direct') {
-        populateDirectArmadaOptions();
-      }
+      populateDirectArmadaOptions();
     }
     window.initOrderSubtabView = initOrderSubtabView;
 
     function switchOrderSubtab(subtab) {
-      currentOrderSubtab = subtab;
+      // Form Order Lapangan sudah dihapus; selalu arahkan ke Penyelesaian Job (direct)
+      currentOrderSubtab = 'direct';
       const formPane = document.getElementById('order-subpane-form');
       const directPane = document.getElementById('order-subpane-direct');
-      const btnForm = document.getElementById('btn-order-tab-form');
-      const btnDirect = document.getElementById('btn-order-tab-direct');
-
-      if (subtab === 'direct') {
-        if (formPane) formPane.classList.add('hidden');
-        if (directPane) directPane.classList.remove('hidden');
-
-        if (btnDirect) {
-          btnDirect.className = 'px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all shadow-xs bg-white text-slate-900 cursor-pointer flex items-center gap-1.5';
-        }
-        if (btnForm) {
-          btnForm.className = 'px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all text-slate-600 hover:text-slate-900 cursor-pointer';
-        }
-
+      const switcherWrapper = document.getElementById('order-tab-switcher-wrapper');
+      if (switcherWrapper) switcherWrapper.classList.add('hidden');
+      if (formPane) formPane.classList.add('hidden');
+      if (directPane && state.currentUser?.role === 'admin') {
+        directPane.classList.remove('hidden');
         const curDirectSvc = document.querySelector('input[name="direct-tipe-service"]:checked')?.value || 'lubetruck';
         if (typeof handleDirectServiceTypeChange === 'function') handleDirectServiceTypeChange(curDirectSvc);
         populateDirectArmadaOptions();
         populateDirectPersonnelDatalists();
-      } else {
-        if (formPane) formPane.classList.remove('hidden');
-        if (directPane) directPane.classList.add('hidden');
-
-        if (btnForm) {
-          btnForm.className = 'px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all shadow-xs bg-white text-slate-900 cursor-pointer';
-        }
-        if (btnDirect) {
-          btnDirect.className = 'px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all text-slate-600 hover:text-slate-900 cursor-pointer flex items-center gap-1.5';
-        }
       }
     }
     window.switchOrderSubtab = switchOrderSubtab;
