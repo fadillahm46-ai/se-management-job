@@ -8456,7 +8456,9 @@
                         class="px-2.5 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none text-xs cursor-pointer shadow-2xs">
                         <option value="ALL">Semua Kategori</option>
                         <option value="daily">Daily / Schedule</option>
-                        <option value="request">Request</option>
+                        <option value="request">Request (Request &amp; Service)</option>
+                        <option value="request_only">Request Saja</option>
+                        <option value="service">Service Saja</option>
                       </select>
                     </div>
                     <button type="button" id="btn-apply-filter-wash-data" onclick="applyFilterGroup('wash-data')"
@@ -60809,6 +60811,25 @@ Keterangan : ${keterangan}`;
     window.determineWashingRoundFromStartTime = determineWashingRoundFromStartTime;
 
 
+    function classifyWashChecklistRemark(remarkStr) {
+      const rem = String(remarkStr || '').trim().toLowerCase();
+      if (!rem) return 'daily';
+      if (rem.includes('service') || rem.includes('servis') || rem === 'srv' || rem.includes('maint')) {
+        return 'service';
+      }
+      if (rem.includes('req')) {
+        return 'request';
+      }
+      return 'daily';
+    }
+    window.classifyWashChecklistRemark = classifyWashChecklistRemark;
+
+    function isWashChecklistRequestType(remarkStr) {
+      const cat = classifyWashChecklistRemark(remarkStr);
+      return cat === 'request' || cat === 'service';
+    }
+    window.isWashChecklistRequestType = isWashChecklistRequestType;
+
     function normalizeUnitCodeForMatching(unitStr) {
       if (!unitStr) return '';
       return String(unitStr).trim().toUpperCase().replace(/[\s\-_]/g, '');
@@ -61274,7 +61295,16 @@ Keterangan : ${keterangan}`;
 
           const existingMap = new Map();
           (state.washingChecklists || []).forEach(r => {
-            if (r.id) existingMap.set(String(r.id), r);
+            if (!r.id) return;
+            const idStr = String(r.id);
+            if (idStr.startsWith('temp_')) return;
+            if (force) {
+              const rDate = String(r.date || '').split('T')[0];
+              const inStart = !effStart || (rDate && rDate >= effStart);
+              const inEnd = !effEnd || (rDate && rDate <= effEnd);
+              if (inStart && inEnd) return;
+            }
+            existingMap.set(idStr, r);
           });
           fetchedRows.forEach(r => {
             if (r.id) existingMap.set(String(r.id), r);
@@ -61317,18 +61347,20 @@ Keterangan : ${keterangan}`;
       if (!Array.isArray(state.washingChecklists)) state.washingChecklists = [];
 
       if (eventType === 'INSERT' && newRow) {
-        const idx = state.washingChecklists.findIndex(r => String(r.id) === String(newRow.id));
+        const normalizedRow = { ...newRow, shift: determineShiftFromRawAndStartTime(newRow.shift, newRow.start_time) };
+        const idx = state.washingChecklists.findIndex(r => String(r.id) === String(normalizedRow.id));
         if (idx === -1) {
-          state.washingChecklists.unshift(newRow);
+          state.washingChecklists.unshift(normalizedRow);
         } else {
-          state.washingChecklists[idx] = newRow;
+          state.washingChecklists[idx] = normalizedRow;
         }
       } else if (eventType === 'UPDATE' && newRow) {
-        const idx = state.washingChecklists.findIndex(r => String(r.id) === String(newRow.id));
+        const normalizedRow = { ...newRow, shift: determineShiftFromRawAndStartTime(newRow.shift, newRow.start_time) };
+        const idx = state.washingChecklists.findIndex(r => String(r.id) === String(normalizedRow.id));
         if (idx !== -1) {
-          state.washingChecklists[idx] = newRow;
+          state.washingChecklists[idx] = normalizedRow;
         } else {
-          state.washingChecklists.unshift(newRow);
+          state.washingChecklists.unshift(normalizedRow);
         }
       } else if (eventType === 'DELETE' && oldRow) {
         state.washingChecklists = state.washingChecklists.filter(r => String(r.id) !== String(oldRow.id));
@@ -61340,6 +61372,9 @@ Keterangan : ${keterangan}`;
 
       if (state.activeTab === 'wash-checklist-monitor') {
         renderWashChecklistMonitorTable();
+        if (state.washChecklistSubtab === 'upload' && state.washChecklistNestedTab === 'data') {
+          renderWashChecklistDataTable();
+        }
       }
     }
 
@@ -61406,18 +61441,27 @@ Keterangan : ${keterangan}`;
 
             let parsedDate = '';
             const rawDate = row[colDate];
-            if (typeof rawDate === 'number' && rawDate > 30000) {
+            if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+              const yyyy = rawDate.getFullYear();
+              const mm = String(rawDate.getMonth() + 1).padStart(2, '0');
+              const dd = String(rawDate.getDate()).padStart(2, '0');
+              parsedDate = `${yyyy}-${mm}-${dd}`;
+            } else if (typeof rawDate === 'number' && rawDate > 30000) {
               const jsDate = new Date(Math.round((rawDate - 25569) * 86400 * 1000));
               parsedDate = jsDate.toISOString().split('T')[0];
             } else if (rawDate) {
               const strDate = String(rawDate).trim();
-              if (/^\d{4}-\d{2}-\d{2}$/.test(strDate)) {
-                parsedDate = strDate;
-              } else if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/.test(strDate)) {
-                const parts = strDate.split(/[\/\-]/);
-                const d = String(parts[0]).padStart(2, '0');
-                const m = String(parts[1]).padStart(2, '0');
-                const y = parts[2];
+              const isoMatch = strDate.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+              const dmyMatch = strDate.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+              if (isoMatch) {
+                const y = isoMatch[1];
+                const m = String(isoMatch[2]).padStart(2, '0');
+                const d = String(isoMatch[3]).padStart(2, '0');
+                parsedDate = `${y}-${m}-${d}`;
+              } else if (dmyMatch) {
+                const d = String(dmyMatch[1]).padStart(2, '0');
+                const m = String(dmyMatch[2]).padStart(2, '0');
+                const y = dmyMatch[3];
                 parsedDate = `${y}-${m}-${d}`;
               } else {
                 parsedDate = strDate;
@@ -61428,27 +61472,25 @@ Keterangan : ${keterangan}`;
             }
 
             // Parse waktu start & end DAHULU agar jam mulai tersedia untuk penentuan Shift & Washing Round
-            let startStr = '';
-            const rawStart = row[colStart];
-            if (typeof rawStart === 'number' && rawStart >= 0 && rawStart < 1) {
-              const totalMinutes = Math.round(rawStart * 24 * 60);
-              const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
-              const m = String(totalMinutes % 60).padStart(2, '0');
-              startStr = `${h}:${m}`;
-            } else if (rawStart) {
-              startStr = String(rawStart).trim().substring(0, 5);
-            }
+            const parseExcelTimeCell = (rawVal) => {
+              if (rawVal === undefined || rawVal === null || rawVal === '') return '';
+              if (typeof rawVal === 'number' && rawVal >= 0) {
+                const frac = rawVal >= 1 ? (rawVal % 1) : rawVal;
+                const totalMinutes = Math.round(frac * 24 * 60) % (24 * 60);
+                const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+                const m = String(totalMinutes % 60).padStart(2, '0');
+                return `${h}:${m}`;
+              }
+              const s = String(rawVal).trim();
+              const hmMatch = s.match(/(\d{1,2}):(\d{2})/);
+              if (hmMatch) {
+                return `${String(hmMatch[1]).padStart(2, '0')}:${hmMatch[2]}`;
+              }
+              return s.substring(0, 5);
+            };
 
-            let endStr = '';
-            const rawEnd = row[colEnd];
-            if (typeof rawEnd === 'number' && rawEnd >= 0 && rawEnd < 1) {
-              const totalMinutes = Math.round(rawEnd * 24 * 60);
-              const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
-              const m = String(totalMinutes % 60).padStart(2, '0');
-              endStr = `${h}:${m}`;
-            } else if (rawEnd) {
-              endStr = String(rawEnd).trim().substring(0, 5);
-            }
+            const startStr = parseExcelTimeCell(row[colStart]);
+            const endStr = parseExcelTimeCell(row[colEnd]);
 
             // Tentukan Shift: DAY -> Shift 1, NIGHT -> Shift 2
             // Didukung aturan jam tambang:
@@ -61459,12 +61501,13 @@ Keterangan : ${keterangan}`;
 
             const hmVal = (colHm !== -1 && row[colHm] !== undefined) ? String(row[colHm]).trim() : '';
             const wtVal = (colWt !== -1 && row[colWt] !== undefined) ? String(row[colWt]).trim().toUpperCase() : '';
-            const remarkVal = (colRemark !== -1 && row[colRemark] !== undefined) ? String(row[colRemark]).trim().toLowerCase() : 'daily';
+            const rawRemark = (colRemark !== -1 && row[colRemark] !== undefined) ? String(row[colRemark]).trim().toLowerCase() : '';
+            const remarkVal = rawRemark || 'daily';
 
-            // Tentukan Washing Round:
+            // Tentukan Washing Round (hanya untuk Daily / Schedule; Request & Service = 0):
             // - Shift 1: W1 jika < 11:00, W2 jika >= 11:00 s/d 16:59
             // - Shift 2: W1 jika >= 17:00 s/d < 23:00, W2 jika >= 23:00 atau subuh 00:00 s/d 04:59
-            const estRound = determineWashingRoundFromStartTime(startStr, shiftNum);
+            const estRound = isWashChecklistRequestType(remarkVal) ? 0 : determineWashingRoundFromStartTime(startStr, shiftNum);
 
             parsedData.push({
               tempId: 'wash-chk-' + Date.now() + '-' + r,
@@ -61548,8 +61591,8 @@ Keterangan : ${keterangan}`;
       const pageSize = 50;
       const totalRows = filtered.length;
       const totalPages = Math.ceil(totalRows / pageSize) || 1;
+      state.washChecklistUploadPage = Math.max(1, parseInt(state.washChecklistUploadPage, 10) || 1);
       if (state.washChecklistUploadPage > totalPages) state.washChecklistUploadPage = totalPages;
-      if (state.washChecklistUploadPage < 1) state.washChecklistUploadPage = 1;
 
       const startIdx = (state.washChecklistUploadPage - 1) * pageSize;
       const pageItems = filtered.slice(startIdx, startIdx + pageSize);
@@ -61565,12 +61608,16 @@ Keterangan : ${keterangan}`;
         tr.className = 'hover:bg-slate-50/80 transition text-slate-800 text-xs';
 
         const effectiveShift = determineShiftFromRawAndStartTime(r.shift, r.start_time);
-        const isReq = String(r.remark || '').toLowerCase().includes('req');
+        const remarkCat = classifyWashChecklistRemark(r.remark);
+        const isReq = (remarkCat === 'request' || remarkCat === 'service');
         const estRound = isReq ? 0 : determineWashingRoundFromStartTime(r.start_time, effectiveShift);
 
-        const remarkBadge = isReq
-          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">Request</span>'
-          : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">Daily / Schedule</span>';
+        let remarkBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">Daily / Schedule</span>';
+        if (remarkCat === 'service') {
+          remarkBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">Service (Request)</span>';
+        } else if (remarkCat === 'request') {
+          remarkBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">Request</span>';
+        }
 
         const roundBadge = isReq
           ? '<span class="text-slate-400 text-[11px]">-</span>'
@@ -61777,9 +61824,14 @@ Keterangan : ${keterangan}`;
         }
 
         // Gabungkan langsung ke state memori agar instan tanpa jeda
+        const uploadedDateSet = new Set(uniqueDates);
         const existingMap = new Map();
         (state.washingChecklists || []).forEach(r => {
-          if (r.id) existingMap.set(String(r.id), r);
+          if (!r.id) return;
+          const idStr = String(r.id);
+          if (idStr.startsWith('temp_')) return;
+          if (isReplace && uploadedDateSet.has(String(r.date || '').split('T')[0])) return;
+          existingMap.set(idStr, r);
         });
         rowsToInsert.forEach((r, idx) => {
           const tempId = r.id || `temp_${Date.now()}_${idx}`;
@@ -61875,14 +61927,25 @@ Keterangan : ${keterangan}`;
         if (!isWt) return false;
         if (isExcludedNonTrackWashUnit(j)) return false;
 
-        const s = String(j.status_final || j.status || '').toLowerCase().trim();
-        const isAch = ['ach', 'achieved', 'done'].includes(s);
+        const sFinal = String(j.status_final || '').toLowerCase().trim();
+        const sRaw = String(j.status || '').toLowerCase().trim();
+        const s = sFinal || sRaw;
+        const inactiveStatuses = ['non_ach', 'non-ach', 'cancel', 'cancelled', 'pending', 'scheduled', 'open', 'queue', 'progress', 'in_progress'];
+        if (inactiveStatuses.includes(s) || (sFinal && inactiveStatuses.includes(sFinal))) return false;
+
+        const isAch = ['ach', 'achieved', 'done'].includes(s) || ['ach', 'achieved', 'done'].includes(sRaw);
         const isReq = (typeof isUnitReqJob === 'function' && isUnitReqJob(j)) ||
           String(j.id || '').includes('UNS') ||
           String(j.targetType || '').toUpperCase() === 'UNSCHEDULED';
 
         if (isReq) {
-          return isAch || ['service', 'bd', 'breakdown', 'washing'].includes(s) || String(j.kondisi || '').toLowerCase().includes('service');
+          const reqCompletedStatuses = ['service', 'bd', 'breakdown', 'washing', 'washing request', 'wash'];
+          const kondLower = String(j.kondisi || j.unitCondition || '').toLowerCase().trim();
+          return isAch ||
+            reqCompletedStatuses.includes(s) ||
+            reqCompletedStatuses.includes(sRaw) ||
+            kondLower.includes('service') ||
+            kondLower.includes('washing');
         }
         // Schedule wajib achieved
         return isAch;
@@ -61932,7 +61995,12 @@ Keterangan : ${keterangan}`;
       const checklists = state.washingChecklists || [];
       const comparedList = filteredJobs.map(job => {
         const jobDate = normWashDate(job.tanggalRealisasi || job.tanggal_eksekusi || job.tanggal || job.tanggal_rencana || '');
-        const jobShift = parseInt(job.shift || job.shift_rencana || 1, 10);
+        const rawJobShift = job.shift || job.shift_rencana || '';
+        const jobShift = (Number(rawJobShift) === 1 || Number(rawJobShift) === 2)
+          ? Number(rawJobShift)
+          : ((typeof getEffectiveShiftForJob === 'function')
+            ? Number(getEffectiveShiftForJob(job) || determineShiftFromRawAndStartTime(rawJobShift, job.jamStart || job.jam_start || ''))
+            : determineShiftFromRawAndStartTime(rawJobShift, job.jamStart || job.jam_start || ''));
         const jobUnit = String(job.noLambung || job.no_lambung || job.unit || '').trim();
         const isReq = (typeof isUnitReqJob === 'function' && isUnitReqJob(job)) ||
           String(job.id || '').includes('UNS') ||
@@ -61940,38 +62008,58 @@ Keterangan : ${keterangan}`;
         const jobRound = isReq ? 0 : ((typeof getJobWashingRound === 'function') ? getJobWashingRound(job) : 1);
 
         // Cari kecocokan di data checklist Supabase
-        let matchedChecklist = null;
-        for (const c of checklists) {
-          if (c.date !== jobDate) continue;
-          if (parseInt(c.shift, 10) !== jobShift) continue;
-          if (!checkUnitsMatch(c.cn, jobUnit)) continue;
+        // Aturan kategori remark Excel (3 tipe: daily, request, service):
+        // - Job Request di web (Washing Request & Service) dicocokkan dengan remark 'request' MAUPUN 'service'
+        // - Job Schedule (W1 / W2) di web dicocokkan dengan remark 'daily' (bukan request & bukan service)
+        const isJobServiceSubType = isReq && (
+          String(job.status_final || '').toLowerCase().includes('service') ||
+          String(job.status || '').toLowerCase().includes('service') ||
+          String(job.kondisi || job.unitCondition || '').toLowerCase().includes('service') ||
+          String(job.requestedJob || job.requested_job || '').toLowerCase().includes('service')
+        );
 
-          const cRemark = String(c.remark || '').toLowerCase();
-          if (isReq) {
-            // Job Request cocok jika remark request
-            if (cRemark.includes('req') || cRemark === 'request') {
-              matchedChecklist = c;
-              break;
+        let matchedChecklist = null;
+        if (isReq) {
+          const reqCandidates = [];
+          for (const c of checklists) {
+            if (normWashDate(c.date) !== jobDate) continue;
+            const cShift = determineShiftFromRawAndStartTime(c.shift, c.start_time);
+            if (cShift !== jobShift) continue;
+            if (!checkUnitsMatch(c.cn, jobUnit)) continue;
+
+            const cRemarkCat = classifyWashChecklistRemark(c.remark);
+            if (cRemarkCat === 'request' || cRemarkCat === 'service') {
+              reqCandidates.push({ row: c, cat: cRemarkCat });
             }
-          } else {
-            // Job Schedule cocok jika bukan request dan round cocok
-            if (!cRemark.includes('req')) {
-              const cRound = determineWashingRoundFromStartTime(c.start_time, c.shift);
+          }
+          if (reqCandidates.length > 0) {
+            // Prioritaskan sub-tipe yang sama persis (service <-> service, request <-> request),
+            // namun tetap terima lintas request/service karena keduanya tergabung ke Type Job Request.
+            const preferredCat = isJobServiceSubType ? 'service' : 'request';
+            const exactSubMatch = reqCandidates.find(cand => cand.cat === preferredCat);
+            matchedChecklist = (exactSubMatch || reqCandidates[0]).row;
+          }
+        } else {
+          let dailyFallback = null;
+          for (const c of checklists) {
+            if (normWashDate(c.date) !== jobDate) continue;
+            const cShift = determineShiftFromRawAndStartTime(c.shift, c.start_time);
+            if (cShift !== jobShift) continue;
+            if (!checkUnitsMatch(c.cn, jobUnit)) continue;
+
+            if (!isWashChecklistRequestType(c.remark)) {
+              if (!dailyFallback) dailyFallback = c;
+              const cRound = determineWashingRoundFromStartTime(c.start_time, cShift);
               if (cRound === jobRound) {
                 matchedChecklist = c;
                 break;
               }
             }
           }
-        }
-
-        // Fallback jika tidak menemukan round spesifik: ceklist di tanggal & shift & unit yang sama
-        if (!matchedChecklist && !isReq) {
-          matchedChecklist = checklists.find(c =>
-            c.date === jobDate &&
-            parseInt(c.shift, 10) === jobShift &&
-            checkUnitsMatch(c.cn, jobUnit)
-          ) || null;
+          // Fallback jika tidak menemukan round spesifik: ceklist daily di tanggal & shift & unit yang sama
+          if (!matchedChecklist && dailyFallback) {
+            matchedChecklist = dailyFallback;
+          }
         }
 
         // Ekstrak data HM dan Personil (MP1 & MP2 saja)
@@ -62576,9 +62664,11 @@ Keterangan : ${keterangan}`;
         }
 
         if (remarkFilter !== 'ALL') {
-          const rem = String(r.remark || '').toLowerCase();
-          if (remarkFilter === 'request' && !rem.includes('req')) return false;
-          if (remarkFilter === 'daily' && rem.includes('req')) return false;
+          const remarkCat = classifyWashChecklistRemark(r.remark);
+          if (remarkFilter === 'daily' && remarkCat !== 'daily') return false;
+          if (remarkFilter === 'request' && remarkCat !== 'request' && remarkCat !== 'service') return false;
+          if (remarkFilter === 'request_only' && remarkCat !== 'request') return false;
+          if (remarkFilter === 'service' && remarkCat !== 'service') return false;
         }
 
         return true;
@@ -62633,12 +62723,16 @@ Keterangan : ${keterangan}`;
       pageItems.forEach((r, idx) => {
         const isSelected = state.selectedWashChecklistDataIds?.has(String(r.id));
         const effectiveShift = determineShiftFromRawAndStartTime(r.shift, r.start_time);
-        const isReq = String(r.remark || '').toLowerCase().includes('req');
+        const remarkCat = classifyWashChecklistRemark(r.remark);
+        const isReq = (remarkCat === 'request' || remarkCat === 'service');
         const estRound = isReq ? 0 : determineWashingRoundFromStartTime(r.start_time, effectiveShift);
 
-        const remarkBadge = isReq
-          ? '<span class="px-1.5 py-0.5 rounded text-[8px] font-medium bg-purple-50 text-purple-700 border border-purple-200">Request</span>'
-          : '<span class="px-1.5 py-0.5 rounded text-[8px] font-medium bg-blue-50 text-blue-700 border border-blue-200">Daily</span>';
+        let remarkBadge = '<span class="px-1.5 py-0.5 rounded text-[8px] font-medium bg-blue-50 text-blue-700 border border-blue-200">Daily</span>';
+        if (remarkCat === 'service') {
+          remarkBadge = '<span class="px-1.5 py-0.5 rounded text-[8px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">Service (Request)</span>';
+        } else if (remarkCat === 'request') {
+          remarkBadge = '<span class="px-1.5 py-0.5 rounded text-[8px] font-medium bg-purple-50 text-purple-700 border border-purple-200">Request</span>';
+        }
 
         const roundBadge = isReq
           ? '<span class="text-slate-300 text-[8px]">-</span>'
@@ -62776,6 +62870,7 @@ Keterangan : ${keterangan}`;
       triggerHaptic(8);
       const rows = list.map((r, i) => {
         const s = determineShiftFromRawAndStartTime(r.shift, r.start_time);
+        const isReq = isWashChecklistRequestType(r.remark);
         return {
           'NO': i + 1,
           'DATE': r.date || '',
@@ -62786,7 +62881,7 @@ Keterangan : ${keterangan}`;
           'REMARK': r.remark || '',
           'START': r.start_time || '',
           'END': r.end_time || '',
-          'ROUND': determineWashingRoundFromStartTime(r.start_time, s)
+          'ROUND': isReq ? '-' : determineWashingRoundFromStartTime(r.start_time, s)
         };
       });
 
