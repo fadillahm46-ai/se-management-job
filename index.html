@@ -8261,21 +8261,23 @@
                         class="font-mono font-bold text-slate-700">NO | DATE | CN | HM | SHIFT | WT | REMARK | START |
                         END</span></p>
                   </div>
-                  <!-- Opsi Mode Simpan (Timpa vs Tambah) -->
+                  <!-- Opsi Mode Simpan (Update data sama + Tambah baru vs Hanya tambah data baru) -->
                   <div
-                    class="flex items-center space-x-3 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
+                    class="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
                     <span class="font-bold text-slate-600">Mode Upload:</span>
-                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                    <label class="inline-flex items-center space-x-1.5 cursor-pointer"
+                      title="Data lama tetap dipertahankan; baris yang sama akan diperbarui dan baris baru ditambahkan">
                       <input type="radio" name="wash-check-upload-mode" value="replace" checked
                         onchange="state.washChecklistUploadMode = this.value"
                         class="text-brand-600 focus:ring-brand-500">
-                      <span class="font-semibold text-slate-800">Timpa tanggal yang sama</span>
+                      <span class="font-semibold text-slate-800">Timpa Data Lama (Update data sama + Tambah baru)</span>
                     </label>
-                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                    <label class="inline-flex items-center space-x-1.5 cursor-pointer"
+                      title="Hanya menambahkan baris baru yang belum ada di database; data lama yang sama dilewati">
                       <input type="radio" name="wash-check-upload-mode" value="append"
                         onchange="state.washChecklistUploadMode = this.value"
                         class="text-brand-600 focus:ring-brand-500">
-                      <span class="font-semibold text-slate-800">Tambahkan data baru</span>
+                      <span class="font-semibold text-slate-800">Tambahkan data baru saja</span>
                     </label>
                   </div>
                 </div>
@@ -60830,6 +60832,29 @@ Keterangan : ${keterangan}`;
     }
     window.isWashChecklistRequestType = isWashChecklistRequestType;
 
+    function normalizeWashTimeHHMM(rawTime) {
+      if (rawTime === undefined || rawTime === null || rawTime === '') return '';
+      const s = String(rawTime).trim();
+      const m = s.match(/(\d{1,2}):(\d{2})/);
+      if (m) return `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+      return s.substring(0, 5);
+    }
+    window.normalizeWashTimeHHMM = normalizeWashTimeHHMM;
+
+    function buildWashChecklistRowKey(r) {
+      const d = String(r?.date || '').trim().split('T')[0];
+      const cn = normalizeUnitCodeForMatching(r?.cn || '');
+      const st = normalizeWashTimeHHMM(r?.start_time || '');
+      const sh = determineShiftFromRawAndStartTime(r?.shift, st);
+      const wt = String(r?.wt || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (st) {
+        return `${d}|${cn}|${sh}|${st}|${wt}`;
+      }
+      const remCat = classifyWashChecklistRemark(r?.remark);
+      return `${d}|${cn}|${sh}||${wt}|${remCat}`;
+    }
+    window.buildWashChecklistRowKey = buildWashChecklistRowKey;
+
     function normalizeUnitCodeForMatching(unitStr) {
       if (!unitStr) return '';
       return String(unitStr).trim().toUpperCase().replace(/[\s\-_]/g, '');
@@ -61756,53 +61781,176 @@ Keterangan : ${keterangan}`;
       }
 
       try {
-        const isReplace = (state.washChecklistUploadMode !== 'append');
+        const checkedModeRadio = document.querySelector('input[name="wash-check-upload-mode"]:checked');
+        const activeUploadMode = checkedModeRadio?.value || state.washChecklistUploadMode || 'replace';
+        const isUpsertMode = (activeUploadMode !== 'append');
 
-        // 1. Mode REPLACE (TIMPA): hapus data lama pada tanggal-tanggal file upload
-        if (isReplace) {
-          const uniqueDates = Array.from(new Set(list.map(r => r.date).filter(Boolean)));
-          if (uniqueDates.length > 0) {
-            console.log('[Supabase Wash Checklist] Menimpa data tanggal:', uniqueDates);
-            const { error: delErr } = await state.supabaseClient
+        // 1. Siapkan & normalkan baris dari Excel, lalu deduplikasi internal bila ada baris identik di file yang sama
+        const preparedRows = list.map(r => {
+          const normStart = normalizeWashTimeHHMM(r.start_time) || null;
+          const normEnd = normalizeWashTimeHHMM(r.end_time) || null;
+          return {
+            date: String(r.date || '').trim().split('T')[0],
+            cn: String(r.cn || '').trim().toUpperCase(),
+            hm: (r.hm !== undefined && r.hm !== null && String(r.hm).trim() !== '') ? String(r.hm).trim() : null,
+            shift: determineShiftFromRawAndStartTime(r.shift, normStart),
+            wt: (r.wt && String(r.wt).trim()) ? String(r.wt).trim().toUpperCase() : null,
+            remark: String(r.remark || 'daily').trim().toLowerCase() || 'daily',
+            start_time: normStart,
+            end_time: normEnd,
+            uploaded_by: state.currentUser?.nama || 'Admin'
+          };
+        });
+
+        const incomingByKey = new Map();
+        preparedRows.forEach(row => {
+          const key = buildWashChecklistRowKey(row);
+          incomingByKey.set(key, row);
+        });
+
+        const uniqueDates = Array.from(new Set(preparedRows.map(r => r.date).filter(Boolean))).sort();
+
+        // 2. Ambil data lama yang sudah ada di Supabase pada tanggal-tanggal terkait
+        //    (TIDAK menghapus data lama agar data lain pada tanggal yang sama tetap aman!)
+        const existingRowsFromDb = [];
+        const DATE_CHUNK_SIZE = 50;
+        for (let i = 0; i < uniqueDates.length; i += DATE_CHUNK_SIZE) {
+          const dChunk = uniqueDates.slice(i, i + DATE_CHUNK_SIZE);
+          let fromOff = 0;
+          let hasMore = true;
+          let guard = 0;
+          while (hasMore && guard < 20) {
+            guard++;
+            const { data: existData, error: fetchExistErr } = await state.supabaseClient
               .from('washing_checklists')
-              .delete()
-              .in('date', uniqueDates);
-            if (delErr) {
-              console.error('[Supabase Delete Old Checklist Error]', delErr);
+              .select(SUPABASE_WASH_CHECKLIST_COLS)
+              .in('date', dChunk)
+              .order('id', { ascending: false })
+              .range(fromOff, fromOff + 999);
+            if (fetchExistErr) {
+              throw new Error(fetchExistErr.message || 'Gagal membaca data ceklist lama dari Supabase');
+            }
+            if (Array.isArray(existData) && existData.length > 0) {
+              existingRowsFromDb.push(...existData);
+              if (existData.length < 1000) hasMore = false;
+              else fromOff += 1000;
+            } else {
+              hasMore = false;
             }
           }
         }
 
-        // 2. Siapkan baris insert dengan validasi shift yang akurat
-        const rowsToInsert = list.map(r => ({
-          date: r.date,
-          cn: r.cn,
-          hm: r.hm || null,
-          shift: determineShiftFromRawAndStartTime(r.shift, r.start_time),
-          wt: r.wt || null,
-          remark: r.remark || 'daily',
-          start_time: r.start_time || null,
-          end_time: r.end_time || null,
-          uploaded_by: state.currentUser?.nama || 'Admin'
-        }));
+        const existingByKey = new Map();
+        existingRowsFromDb.forEach(dbRow => {
+          const key = buildWashChecklistRowKey(dbRow);
+          if (!existingByKey.has(key)) {
+            existingByKey.set(key, dbRow);
+          }
+        });
 
-        // 3. Batch insert chunk per 200 baris
+        const isWashChecklistRowChanged = (dbRow, newRow) => {
+          const normStr = (v) => String(v ?? '').trim();
+          const dbShift = determineShiftFromRawAndStartTime(dbRow.shift, dbRow.start_time);
+          return (
+            normStr(dbRow.cn).toUpperCase() !== normStr(newRow.cn).toUpperCase() ||
+            normStr(dbRow.hm) !== normStr(newRow.hm) ||
+            Number(dbRow.shift) !== Number(newRow.shift) ||
+            dbShift !== Number(newRow.shift) ||
+            normStr(dbRow.wt).toUpperCase() !== normStr(newRow.wt).toUpperCase() ||
+            normStr(dbRow.remark).toLowerCase() !== normStr(newRow.remark).toLowerCase() ||
+            normalizeWashTimeHHMM(dbRow.start_time) !== normalizeWashTimeHHMM(newRow.start_time) ||
+            normalizeWashTimeHHMM(dbRow.end_time) !== normalizeWashTimeHHMM(newRow.end_time)
+          );
+        };
+
+        // 3. Klasifikasikan setiap baris: Update data sama vs Tambah data baru vs Lewati
+        const rowsToUpdate = [];
+        const rowsToInsert = [];
+        let unchangedCount = 0;
+        let skippedCount = 0;
+
+        incomingByKey.forEach((newRow, key) => {
+          const existingRow = existingByKey.get(key);
+          if (existingRow) {
+            if (isUpsertMode) {
+              if (isWashChecklistRowChanged(existingRow, newRow)) {
+                rowsToUpdate.push({ id: existingRow.id, ...newRow });
+              } else {
+                unchangedCount++;
+              }
+            } else {
+              skippedCount++;
+            }
+          } else {
+            rowsToInsert.push(newRow);
+          }
+        });
+
+        // 4. Jalankan UPDATE untuk data yang sama (hanya di mode Timpa Data Lama, tanpa menghapus data lama lainnya)
         const CHUNK_SIZE = 200;
-        for (let i = 0; i < rowsToInsert.length; i += CHUNK_SIZE) {
-          const chunk = rowsToInsert.slice(i, i + CHUNK_SIZE);
-          const { error: insErr } = await state.supabaseClient
-            .from('washing_checklists')
-            .insert(chunk);
-          if (insErr) {
-            throw new Error(insErr.message || 'Gagal menyimpan batch ke Supabase');
+        if (rowsToUpdate.length > 0) {
+          for (let i = 0; i < rowsToUpdate.length; i += CHUNK_SIZE) {
+            const chunk = rowsToUpdate.slice(i, i + CHUNK_SIZE);
+            const { error: upErr } = await state.supabaseClient
+              .from('washing_checklists')
+              .upsert(chunk, { onConflict: 'id' });
+            if (upErr) {
+              console.warn('[Supabase Wash Checklist Upsert Fallback to Update]', upErr.message);
+              // Fallback aman jika tabel memakai identity constraint yang menolak explicit id pada upsert
+              const PARALLEL_BATCH = 10;
+              for (let j = 0; j < chunk.length; j += PARALLEL_BATCH) {
+                const sub = chunk.slice(j, j + PARALLEL_BATCH);
+                const results = await Promise.all(sub.map(item => {
+                  const { id, ...updateFields } = item;
+                  return state.supabaseClient
+                    .from('washing_checklists')
+                    .update(updateFields)
+                    .eq('id', id);
+                }));
+                const failed = results.find(r => r && r.error);
+                if (failed) {
+                  throw new Error(failed.error.message || 'Gagal memperbarui data lama di Supabase');
+                }
+              }
+            }
           }
         }
 
-        showToast(`Berhasil menyimpan ${rowsToInsert.length} data ceklist ke database Supabase!`, 'success');
+        // 5. Jalankan INSERT untuk data baru
+        if (rowsToInsert.length > 0) {
+          for (let i = 0; i < rowsToInsert.length; i += CHUNK_SIZE) {
+            const chunk = rowsToInsert.slice(i, i + CHUNK_SIZE);
+            const { error: insErr } = await state.supabaseClient
+              .from('washing_checklists')
+              .insert(chunk);
+            if (insErr) {
+              throw new Error(insErr.message || 'Gagal menyimpan data baru ke Supabase');
+            }
+          }
+        }
+
+        // 6. Tampilkan ringkasan hasil yang jelas
+        if (isUpsertMode) {
+          if (rowsToUpdate.length === 0 && rowsToInsert.length === 0) {
+            showToast(`Semua data (${unchangedCount} baris) sudah tersimpan & up-to-date di database.`, 'info');
+          } else {
+            const parts = [];
+            if (rowsToUpdate.length > 0) parts.push(`${rowsToUpdate.length} data diperbarui`);
+            if (rowsToInsert.length > 0) parts.push(`${rowsToInsert.length} data baru ditambahkan`);
+            if (unchangedCount > 0) parts.push(`${unchangedCount} data sama sudah sesuai`);
+            showToast(`Berhasil menyimpan! ${parts.join(', ')} (data lama tetap aman).`, 'success');
+          }
+        } else {
+          if (rowsToInsert.length === 0) {
+            showToast(`Tidak ada data baru — ${skippedCount} baris sudah ada di database.`, 'info');
+          } else {
+            const skipNote = skippedCount > 0 ? ` (${skippedCount} data sama dilewati)` : '';
+            showToast(`Berhasil menambahkan ${rowsToInsert.length} data ceklist baru${skipNote}!`, 'success');
+          }
+        }
         clearWashChecklistPreview();
 
         // Deteksi rentang tanggal data yang baru di-upload
-        const uniqueDates = Array.from(new Set(rowsToInsert.map(r => r.date).filter(Boolean))).sort();
         const minUploadDate = uniqueDates[0];
         const maxUploadDate = uniqueDates[uniqueDates.length - 1];
 
@@ -61823,19 +61971,20 @@ Keterangan : ${keterangan}`;
           if (endInpD) endInpD.value = maxUploadDate;
         }
 
-        // Gabungkan langsung ke state memori agar instan tanpa jeda
-        const uploadedDateSet = new Set(uniqueDates);
+        // Gabungkan langsung ke state memori (mempertahankan semua data lama + update yang sama + tambah baru)
         const existingMap = new Map();
         (state.washingChecklists || []).forEach(r => {
           if (!r.id) return;
           const idStr = String(r.id);
           if (idStr.startsWith('temp_')) return;
-          if (isReplace && uploadedDateSet.has(String(r.date || '').split('T')[0])) return;
           existingMap.set(idStr, r);
         });
+        rowsToUpdate.forEach(r => {
+          existingMap.set(String(r.id), { ...(existingMap.get(String(r.id)) || {}), ...r });
+        });
         rowsToInsert.forEach((r, idx) => {
-          const tempId = r.id || `temp_${Date.now()}_${idx}`;
-          existingMap.set(String(tempId), { ...r, id: tempId });
+          const tempId = `temp_${Date.now()}_${idx}`;
+          existingMap.set(tempId, { ...r, id: tempId });
         });
         state.washingChecklists = Array.from(existingMap.values());
         if (window.globalDataCache) {
