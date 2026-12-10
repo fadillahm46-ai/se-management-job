@@ -61847,14 +61847,33 @@ Keterangan : ${keterangan}`;
       const statusFilter = state.washChecklistFilterStatus || 'ALL';
       const searchTerm = (state.washChecklistSearchTerm || '').toLowerCase().trim();
 
+      // Filter pengecualian: Monitoring Ceklist Washing hanya merekap unit Track (kecualikan GD / Grader & VS / SV / Compactor)
+      const isExcludedNonTrackWashUnit = (j) => {
+        const rawNo = String(j.noLambung || j.no_lambung || j.unit || '').toUpperCase().trim();
+        const cleanNo = rawNo.replace(/[^A-Z0-9]/g, '');
+        const rawType = String(j.typeUnit || j.type_unit || j.type || '').toUpperCase().trim();
+        const masterType = (!rawType && typeof getUnitTypeFromMaster === 'function' && cleanNo)
+          ? String(getUnitTypeFromMaster(cleanNo, '') || '').toUpperCase().trim()
+          : '';
+        const fullType = `${rawType} ${masterType}`.trim();
+
+        // Unit GD (Motor Grader)
+        if (/^(GD|GR)/i.test(cleanNo) || /\bGD\b|GD\s*\d|GRADER/i.test(fullType)) return true;
+        // Unit VS / SV (Vibro / Compactor)
+        if (/^(VS|SV)/i.test(cleanNo) || /\bVS\b|\bSV\b|VS\s*\d|SV\s*\d|VIBRO|COMPACTOR/i.test(fullType)) return true;
+        return false;
+      };
+
       // Kriteria job Water Truck yang relevan:
       // 1. Water Truck (isJobWaterTruck)
-      // 2. Schedule: status ACH / ACHIEVED / DONE
-      // 3. Request: status ACH, SERVICE, BD, BREAKDOWN, WASHING request
+      // 2. Hanya unit Track (bukan GD / VS / SV)
+      // 3. Schedule: status ACH / ACHIEVED / DONE
+      // 4. Request: status ACH, SERVICE, BD, BREAKDOWN, WASHING request
       const isTargetJobFilter = j => {
         if (!j) return false;
         const isWt = (typeof isJobWaterTruck === 'function') ? isJobWaterTruck(j) : true;
         if (!isWt) return false;
+        if (isExcludedNonTrackWashUnit(j)) return false;
 
         const s = String(j.status_final || j.status || '').toLowerCase().trim();
         const isAch = ['ach', 'achieved', 'done'].includes(s);
