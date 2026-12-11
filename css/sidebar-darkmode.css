@@ -1,0 +1,928 @@
+/* Sidebar polos & rapat: ikon abu-abu saat tidak aktif, warna asli ikon saat menu aktif (bg hijau) */
+aside nav {
+  padding: 0.5rem 0.75rem !important;
+}
+
+aside nav>*+* {
+  margin-top: 0.5rem !important;
+}
+
+aside nav .space-y-1>*+* {
+  margin-top: 0.125rem !important;
+}
+
+aside nav button,
+aside nav a {
+  padding-top: 0.4rem !important;
+  padding-bottom: 0.4rem !important;
+}
+
+aside nav button:not(.bg-brand-200) svg,
+aside nav a:not(.bg-brand-200) svg {
+  filter: grayscale(1) opacity(0.8);
+}
+
+aside nav button.bg-brand-200 svg,
+aside nav a.bg-brand-200 svg {
+  filter: none;
+}
+
+/* Pastikan tombol sub-kategori tab (Greasing Small, Big Digger, Air Cleaner, Top Up, Non Coal, Coal) tidak membesar atau ber-outline hitam saat diklik */
+#tab-lt-schedule button[id^="btn-lt-cat-"],
+#tab-wt-schedule button[id^="btn-wt-cat-"],
+#tab-air-cleaner button[id^="btn-ac-sub-"] {
+  outline: none !important;
+  border: 1px solid transparent !important;
+  box-sizing: border-box !important;
+  line-height: 1.25rem !important;
+}
+
+#tab-lt-schedule button[id^="btn-lt-cat-"]:focus,
+#tab-lt-schedule button[id^="btn-lt-cat-"]:focus-visible,
+#tab-lt-schedule button[id^="btn-lt-cat-"]:active,
+#tab-wt-schedule button[id^="btn-wt-cat-"]:focus,
+#tab-wt-schedule button[id^="btn-wt-cat-"]:focus-visible,
+#tab-wt-schedule button[id^="btn-wt-cat-"]:active,
+#tab-air-cleaner button[id^="btn-ac-sub-"]:focus,
+#tab-air-cleaner button[id^="btn-ac-sub-"]:focus-visible,
+#tab-air-cleaner button[id^="btn-ac-sub-"]:active {
+  outline: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Style Tombol Silang (Clear Button) Pencarian */
+.search-clear-btn {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.search-clear-btn:active span {
+  transform: scale(0.88);
+}
+
+/* Sembunyikan cancel button bawaan browser agar tidak ganda */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration,
+input::-ms-clear,
+input::-ms-reveal {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ========================================================================== */
+/* FLUID & ZOOM-SAFE DASHBOARD LAYOUT (ANTI TERPOTONG SAAT ZOOM IN / OUT)     */
+/* ========================================================================== */
+#view-dashboard,
+#view-dashboard * {
+  box-sizing: border-box;
+}
+
+#view-dashboard .grid>* {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#view-dashboard [id^="dash-cat-"][id$="-val"] {
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: 0.35rem;
+}
+
+#view-dashboard .flex.items-baseline {
+  flex-wrap: wrap;
+  row-gap: 0.2rem;
+}
+
+.kpi-summary-card {
+  container-type: inline-size;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kpi-summary-inner {
+  display: grid;
+  grid-template-columns: minmax(100px, 38%) minmax(0, 62%);
+  gap: clamp(0.5rem, 2.2cqw, 0.875rem);
+  align-items: center;
+  width: 100%;
+}
+
+.kpi-donut-box {
+  width: clamp(96px, 31cqw, 144px) !important;
+  height: clamp(96px, 31cqw, 144px) !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.kpi-donut-pct {
+  font-size: clamp(1.1rem, 4.6cqw, 1.65rem) !important;
+  line-height: 1.05 !important;
+}
+
+.kpi-donut-sub {
+  font-size: clamp(8px, 2.1cqw, 10px) !important;
+  line-height: 1.1 !important;
+}
+
+.kpi-donut-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  padding-top: 0.45rem;
+  width: 100%;
+}
+
+.kpi-donut-legend>div {
+  white-space: nowrap;
+  font-size: clamp(9.5px, 2.4cqw, 11.5px) !important;
+  line-height: 1.2 !important;
+}
+
+.kpi-summary-table-box {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kpi-summary-table-box .kpi-tbl-head {
+  padding: clamp(6px, 1.8cqw, 9px) clamp(8px, 2.2cqw, 12px) !important;
+}
+
+.kpi-summary-table-box .kpi-tbl-head h5 {
+  font-size: clamp(9.5px, 2.4cqw, 11.5px) !important;
+  line-height: 1.2 !important;
+}
+
+.kpi-summary-table-box table td {
+  padding: clamp(6px, 1.8cqw, 10px) clamp(7px, 2cqw, 11px) !important;
+  vertical-align: middle;
+}
+
+.kpi-summary-table-box .kpi-tbl-label {
+  font-size: clamp(9.5px, 2.4cqw, 11.5px) !important;
+  line-height: 1.15 !important;
+  word-break: break-word;
+}
+
+.kpi-summary-table-box .kpi-tbl-val-lg {
+  font-size: clamp(13px, 3.8cqw, 19px) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+.kpi-summary-table-box .kpi-tbl-val-dur {
+  font-size: clamp(10.5px, 2.9cqw, 13.5px) !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
+.kpi-summary-table-box .kpi-tbl-foot {
+  padding: clamp(6px, 1.8cqw, 9px) clamp(7px, 2cqw, 11px) !important;
+  gap: 0.35rem;
+}
+
+.kpi-summary-table-box .kpi-tbl-foot-label {
+  font-size: clamp(9px, 2.3cqw, 11px) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap;
+}
+
+.kpi-summary-table-box .kpi-tbl-foot-val {
+  font-size: clamp(10.5px, 3cqw, 14px) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+/* Jika kartu menyempit karena Zoom In besar (< 315px), tumpuk vertikal secara otomatis */
+@container (max-width: 315px) {
+  .kpi-summary-inner {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .kpi-donut-box {
+    width: 128px !important;
+    height: 128px !important;
+  }
+
+  .kpi-donut-pct {
+    font-size: 1.4rem !important;
+  }
+
+  .kpi-summary-table-box .kpi-tbl-label,
+  .kpi-summary-table-box .kpi-tbl-foot-label {
+    font-size: 11px !important;
+  }
+
+  .kpi-summary-table-box .kpi-tbl-val-lg {
+    font-size: 16px !important;
+  }
+
+  .kpi-summary-table-box .kpi-tbl-val-dur,
+  .kpi-summary-table-box .kpi-tbl-foot-val {
+    font-size: 12.5px !important;
+  }
+}
+
+/* ========================================================================== */
+/* TOMBOL ANIMASI MATAHARI <-> BULAN & TEMA MODE GELAP (DARK MODE GLOBAL)     */
+/* ========================================================================== */
+.theme-toggle-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease, transform 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
+}
+
+.theme-toggle-btn:active {
+  transform: scale(0.88);
+}
+
+.theme-icon-stage {
+  position: relative;
+  width: 1.15rem;
+  height: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.theme-icon-sun,
+.theme-icon-moon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition: transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.32s ease;
+  will-change: transform, opacity;
+}
+
+/* Mode Terang: Matahari tampil, Bulan tenggelam di bawah */
+html:not(.dark-mode) .theme-icon-sun {
+  opacity: 1;
+  transform: translateY(0) rotate(0deg) scale(1);
+}
+
+html:not(.dark-mode) .theme-icon-moon {
+  opacity: 0;
+  transform: translateY(15px) rotate(115deg) scale(0.3);
+}
+
+/* Mode Gelap: Matahari tenggelam berputar ke atas, Bulan terbit berputar ke tengah */
+html.dark-mode .theme-icon-sun {
+  opacity: 0;
+  transform: translateY(-15px) rotate(-115deg) scale(0.3);
+}
+
+html.dark-mode .theme-icon-moon {
+  opacity: 1;
+  transform: translateY(0) rotate(0deg) scale(1);
+}
+
+html.dark-mode .theme-toggle-btn {
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+  border-color: #334155 !important;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.16);
+}
+
+html.dark-mode .theme-toggle-btn:hover {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2) !important;
+}
+
+/* Palet Utama Mode Gelap (Semua Akses & Halaman) */
+html.dark-mode,
+html.dark-mode body,
+html.dark-mode #view-app,
+html.dark-mode main {
+  background-color: #0b1120 !important;
+  color: #e2e8f0 !important;
+  color-scheme: dark;
+}
+
+html.dark-mode #view-login {
+  background-color: #0b1120 !important;
+}
+
+html.dark-mode aside,
+html.dark-mode header,
+html.dark-mode #mobile-bottom-nav {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+/* Permukaan Kartu, Panel, Tabel & Modal */
+html.dark-mode .bg-white,
+html.dark-mode .bg-white\/95,
+html.dark-mode .bg-white\/90,
+html.dark-mode .bg-white\/80,
+html.dark-mode .bg-\[\#F8F9FA\],
+html.dark-mode .bg-\[\#F1F5F9\] {
+  background-color: #151f32 !important;
+  color: #e2e8f0;
+}
+
+html.dark-mode #view-app.bg-\[\#F8F9FA\] {
+  background-color: #0b1120 !important;
+}
+
+html.dark-mode .bg-slate-50,
+html.dark-mode .bg-slate-50\/90,
+html.dark-mode .bg-slate-50\/80,
+html.dark-mode .bg-slate-50\/70,
+html.dark-mode .bg-slate-50\/60,
+html.dark-mode .bg-slate-50\/50,
+html.dark-mode .bg-slate-50\/40,
+html.dark-mode .bg-gray-50 {
+  background-color: #0f172a !important;
+}
+
+html.dark-mode .bg-slate-100,
+html.dark-mode .bg-slate-100\/90,
+html.dark-mode .bg-slate-100\/80,
+html.dark-mode .bg-slate-200\/60,
+html.dark-mode .bg-gray-100 {
+  background-color: #1e293b !important;
+}
+
+html.dark-mode .hover\:bg-slate-50:hover,
+html.dark-mode .hover\:bg-slate-50\/60:hover,
+html.dark-mode .hover\:bg-slate-100:hover,
+html.dark-mode .hover\:bg-slate-200:hover,
+html.dark-mode tbody tr:hover {
+  background-color: #1e293b !important;
+}
+
+/* Tipografi Mode Gelap: Semua Teks Hitam/Gelap Otomatis Menjadi Putih Bersih (#ffffff) */
+html.dark-mode .text-black,
+html.dark-mode .text-slate-950,
+html.dark-mode .text-slate-900,
+html.dark-mode .text-slate-800,
+html.dark-mode .text-slate-700,
+html.dark-mode .text-gray-950,
+html.dark-mode .text-gray-900,
+html.dark-mode .text-gray-800,
+html.dark-mode .text-gray-700,
+html.dark-mode #lt-schedule-table-container td span[class*="text-slate-950"],
+html.dark-mode #wt-schedule-table-container td span[class*="text-slate-950"],
+html.dark-mode #lt-schedule-table-container button[onclick*="openJobDetailModal"],
+html.dark-mode #wt-schedule-table-container button[onclick*="openJobDetailModal"],
+html.dark-mode table td .text-slate-950,
+html.dark-mode table td .text-slate-900,
+html.dark-mode table td .text-slate-800,
+html.dark-mode table td .text-slate-700,
+html.dark-mode table th {
+  color: #ffffff !important;
+}
+
+html.dark-mode #lt-schedule-table-container button[onclick*="openJobDetailModal"]:hover,
+html.dark-mode #wt-schedule-table-container button[onclick*="openJobDetailModal"]:hover {
+  color: #6ee7b7 !important;
+}
+
+html.dark-mode .text-slate-600,
+html.dark-mode .text-slate-500,
+html.dark-mode .text-gray-600,
+html.dark-mode .text-gray-500 {
+  color: #e2e8f0 !important;
+}
+
+html.dark-mode .text-slate-400,
+html.dark-mode .text-gray-400 {
+  color: #cbd5e1 !important;
+}
+
+/* Border & Garis Pemisah */
+html.dark-mode .border-slate-100,
+html.dark-mode .border-slate-200,
+html.dark-mode .border-slate-200\/90,
+html.dark-mode .border-slate-200\/80,
+html.dark-mode .border-slate-200\/70,
+html.dark-mode .border-slate-200\/60,
+html.dark-mode .border-slate-300,
+html.dark-mode .border-gray-100,
+html.dark-mode .border-gray-200 {
+  border-color: #26354d !important;
+}
+
+html.dark-mode .divide-slate-100> :not([hidden])~ :not([hidden]),
+html.dark-mode .divide-slate-200> :not([hidden])~ :not([hidden]),
+html.dark-mode .divide-slate-200\/70> :not([hidden])~ :not([hidden]),
+html.dark-mode .divide-slate-200\/60> :not([hidden])~ :not([hidden]) {
+  border-color: #26354d !important;
+}
+
+/* Input, Select, Textarea di Mode Gelap */
+html.dark-mode input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark-mode textarea,
+html.dark-mode select:not(.native-hidden-select) {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+  color-scheme: dark;
+}
+
+html.dark-mode input::placeholder,
+html.dark-mode textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark-mode select:not(.native-hidden-select):not(.hidden) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2334d399' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E") !important;
+}
+
+html.dark-mode select optgroup {
+  background-color: #0f172a !important;
+  color: #94a3b8 !important;
+}
+
+html.dark-mode select option {
+  background-color: #151f32 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Menu Aktif Sidebar & Kategori di Mode Gelap */
+html.dark-mode aside nav button.bg-brand-200,
+html.dark-mode aside nav a.bg-brand-200,
+html.dark-mode #tab-lt-schedule button.bg-brand-200,
+html.dark-mode #tab-wt-schedule button.bg-brand-200 {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+
+/* Mobile Bottom Navigation di Mode Gelap */
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-slate-900 {
+  color: #f8fafc !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-\[\#78350f\] {
+  color: #fbbf24 !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-emerald-700 {
+  color: #34d399 !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-blue-600 {
+  color: #60a5fa !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-amber-600 {
+  color: #fbbf24 !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-purple-600 {
+  color: #c084fc !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-nav-btn.text-teal-600 {
+  color: #2dd4bf !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-dot.bg-slate-900 {
+  background-color: #f8fafc !important;
+}
+
+html.dark-mode #mobile-bottom-nav .mob-dot.bg-\[\#78350f\] {
+  background-color: #fbbf24 !important;
+}
+
+/* Sub-banner Kluster & Badge Lembut di Mode Gelap */
+html.dark-mode .bg-emerald-50,
+html.dark-mode .bg-emerald-50\/90,
+html.dark-mode .bg-emerald-50\/80,
+html.dark-mode .bg-emerald-50\/70,
+html.dark-mode .bg-emerald-50\/60,
+html.dark-mode .bg-emerald-50\/50,
+html.dark-mode .bg-emerald-50\/40,
+html.dark-mode .bg-brand-50 {
+  background-color: rgba(6, 95, 70, 0.28) !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.dark-mode .text-emerald-950,
+html.dark-mode .text-emerald-900,
+html.dark-mode .text-emerald-800,
+html.dark-mode .text-emerald-700,
+html.dark-mode .text-brand-900,
+html.dark-mode .text-brand-800,
+html.dark-mode .text-brand-700 {
+  color: #6ee7b7 !important;
+}
+
+html.dark-mode .bg-cyan-50,
+html.dark-mode .bg-cyan-50\/80,
+html.dark-mode .bg-cyan-50\/70,
+html.dark-mode .bg-cyan-50\/60,
+html.dark-mode .bg-blue-50,
+html.dark-mode .bg-blue-50\/80,
+html.dark-mode .bg-blue-50\/60 {
+  background-color: rgba(30, 58, 138, 0.28) !important;
+  border-color: rgba(59, 130, 246, 0.3) !important;
+}
+
+html.dark-mode .text-cyan-900,
+html.dark-mode .text-cyan-800,
+html.dark-mode .text-cyan-700,
+html.dark-mode .text-blue-900,
+html.dark-mode .text-blue-800,
+html.dark-mode .text-blue-700 {
+  color: #7dd3fc !important;
+}
+
+html.dark-mode .bg-amber-50,
+html.dark-mode .bg-amber-50\/80,
+html.dark-mode .bg-amber-50\/60,
+html.dark-mode .bg-amber-50\/40,
+html.dark-mode .bg-orange-50 {
+  background-color: rgba(120, 53, 15, 0.28) !important;
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+html.dark-mode .text-amber-950,
+html.dark-mode .text-amber-900,
+html.dark-mode .text-amber-800,
+html.dark-mode .text-amber-700,
+html.dark-mode .text-orange-800 {
+  color: #fcd34d !important;
+}
+
+html.dark-mode #detail-modal-btn-copy,
+html.dark-mode #detail-modal-btn-copy svg {
+  color: #451a03 !important;
+}
+
+html.dark-mode .text-blue-950,
+html.dark-mode .text-cyan-950,
+html.dark-mode .text-indigo-800,
+html.dark-mode .text-indigo-700,
+html.dark-mode .text-sky-800 {
+  color: #7dd3fc !important;
+}
+
+html.dark-mode .text-teal-900,
+html.dark-mode .text-teal-800,
+html.dark-mode .text-teal-700 {
+  color: #5eead4 !important;
+}
+
+html.dark-mode .text-purple-800,
+html.dark-mode .text-purple-700 {
+  color: #d8b4fe !important;
+}
+
+html.dark-mode .bg-rose-50,
+html.dark-mode .bg-rose-50\/80,
+html.dark-mode .bg-rose-50\/60,
+html.dark-mode .bg-rose-50\/50,
+html.dark-mode .bg-rose-50\/40,
+html.dark-mode .bg-rose-50\/30,
+html.dark-mode .bg-red-50 {
+  background-color: rgba(136, 19, 55, 0.25) !important;
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+html.dark-mode .text-rose-900,
+html.dark-mode .text-rose-800,
+html.dark-mode .text-rose-700 {
+  color: #fda4af !important;
+}
+
+/* Scrollbar di Mode Gelap */
+html.dark-mode ::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+html.dark-mode ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark-mode ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* ========================================================================
+   UNIFIED FILTER APPLY BUTTON & MOBILE RIGHT-TO-LEFT SLIDE FILTER DRAWER
+   ======================================================================== */
+.filter-apply-btn {
+  transition: background-color 180ms ease, transform 120ms ease, box-shadow 200ms ease;
+}
+
+.filter-apply-btn.is-filter-pending {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.32), 0 4px 12px -2px rgba(5, 150, 105, 0.35);
+  animation: filterApplyPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes filterApplyPulse {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28), 0 4px 10px -2px rgba(5, 150, 105, 0.3);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.42), 0 6px 14px -2px rgba(5, 150, 105, 0.42);
+  }
+}
+
+.mobile-filter-trigger-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.75rem;
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: background-color 160ms ease, transform 120ms ease, box-shadow 160ms ease, border-color 160ms ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobile-filter-trigger-btn:hover {
+  background-color: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.mobile-filter-trigger-btn:active {
+  transform: scale(0.94);
+}
+
+.mobile-filter-trigger-btn .filter-indicator-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #10b981;
+  border: 1.5px solid #ffffff;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 180ms ease, transform 180ms ease, background-color 180ms ease;
+  pointer-events: none;
+}
+
+.mobile-filter-trigger-btn.has-active-filter .filter-indicator-dot,
+.mobile-filter-trigger-btn.is-filter-pending .filter-indicator-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mobile-filter-trigger-btn.is-filter-pending .filter-indicator-dot {
+  background-color: #f59e0b;
+}
+
+@media (min-width: 768px) {
+  .mobile-filter-trigger-btn {
+    display: none !important;
+  }
+}
+
+/* Slide-Over Drawer Overlay (Right -> Left Open, Left -> Right Close) */
+#mobile-filter-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear 320ms;
+}
+
+#mobile-filter-drawer.is-open {
+  pointer-events: auto;
+  visibility: visible;
+  transition: visibility 0s linear 0s;
+}
+
+#mobile-filter-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#mobile-filter-drawer.is-open #mobile-filter-drawer-backdrop {
+  opacity: 1;
+}
+
+#mobile-filter-drawer-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 86vw;
+  max-width: 340px;
+  background-color: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -12px 0 36px -8px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(100%, 0, 0);
+  will-change: transform;
+  transition: transform 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#mobile-filter-drawer.is-open #mobile-filter-drawer-panel {
+  transform: translate3d(0, 0, 0);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Layout rapi vertikal khusus untuk kontrol filter saat berada di dalam Mobile Drawer */
+#mobile-filter-drawer-body .in-mobile-drawer {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0.85rem !important;
+  width: 100% !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .desktop-only-apply-btn,
+#mobile-filter-drawer-body .in-mobile-drawer .drawer-hide-inline-reset {
+  display: none !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-subrow {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0.75rem !important;
+  width: 100% !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-quick-presets {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  gap: 0.5rem !important;
+  width: 100% !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-quick-presets>button {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-align: center;
+  min-height: 2.35rem;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-field-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100% !important;
+  gap: 0.3rem;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-field-wrap.hidden {
+  display: none !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .mob-filter-field-label {
+  display: block !important;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-date-pill {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.85rem !important;
+  border-radius: 0.85rem !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer .filter-date-pill input[type="date"] {
+  width: auto !important;
+  min-width: 128px;
+  text-align: right;
+  font-size: 12px !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer>input[type="date"],
+#mobile-filter-drawer-body .in-mobile-drawer .filter-field-wrap>input[type="date"],
+#mobile-filter-drawer-body .in-mobile-drawer .filter-subrow>input[type="date"] {
+  width: 100% !important;
+  min-height: 2.75rem !important;
+  height: 2.75rem !important;
+  padding: 0.5rem 0.85rem !important;
+  border-radius: 0.85rem !important;
+  text-align: left !important;
+  font-size: 12px !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer select,
+#mobile-filter-drawer-body .in-mobile-drawer .relative {
+  width: 100% !important;
+}
+
+#mobile-filter-drawer-body .in-mobile-drawer select {
+  min-height: 2.75rem !important;
+  height: 2.75rem !important;
+  padding-left: 0.85rem !important;
+  padding-right: 2rem !important;
+  border-radius: 0.85rem !important;
+  text-align: left !important;
+  font-size: 12px !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+/* Dark mode support untuk Mobile Filter Drawer & Filter Trigger */
+html.dark-mode .mobile-filter-trigger-btn {
+  background-color: rgba(6, 95, 70, 0.32) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+}
+
+html.dark-mode .mobile-filter-trigger-btn .filter-indicator-dot {
+  border-color: #0f172a;
+}
+
+html.dark-mode #mobile-filter-drawer-panel {
+  background-color: #0f172a !important;
+  border-left-color: #1e293b !important;
+}
+
+html.dark-mode #mobile-filter-drawer-body .in-mobile-drawer .filter-date-pill {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+html.dark-mode #mobile-filter-drawer-body .in-mobile-drawer .mob-filter-field-label {
+  color: #94a3b8 !important;
+}
+
+/* Styling & Dark Mode untuk Pop-up Informasi MP (Clean & Minimalis) */
+@keyframes mpSchedInfoPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+#modal-mp-schedule-info .mp-sched-info-card {
+  animation: mpSchedInfoPopIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark-mode #modal-mp-schedule-info .mp-sched-info-card {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+html.dark-mode #modal-mp-schedule-info #mp-sched-info-title {
+  color: #f8fafc !important;
+}
+
+html.dark-mode #modal-mp-schedule-info .mp-sched-info-heading {
+  color: #e2e8f0 !important;
+}
+
+html.dark-mode #modal-mp-schedule-info .mp-sched-info-line {
+  color: #94a3b8 !important;
+}
+
+/* Pill OPP (Opportunity) di sebelah tanggal realisasi Riwayat Selesai */
+.opp-riwayat-pill {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+html.dark-mode .opp-riwayat-pill {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}

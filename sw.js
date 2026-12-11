@@ -1,7 +1,20 @@
-const CACHE_NAME = 'se-mine-ops-v204';
+const CACHE_NAME = 'se-mine-ops-v211';
 const ASSETS_TO_CACHE = [
   './',
-  './index.html'
+  './index.html',
+  './css/base.css',
+  './css/sidebar-darkmode.css',
+  './js/01-config-state-cache.js',
+  './js/02-dashboard-kpi-nav.js',
+  './js/03-schedule-rules-pica.js',
+  './js/04-schedule-tables-mp.js',
+  './js/05-job-detail-add.js',
+  './js/06-completed-actions.js',
+  './js/07-air-cleaner-master-roster.js',
+  './js/08-supabase-realtime-sync.js',
+  './js/09-orders-accounts-bulk.js',
+  './js/10-export-excel-boot.js',
+  './js/11-wash-checklist.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,12 +56,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isHtmlNav = (
+  const isAppAsset = (
     event.request.mode === 'navigate' ||
     url.pathname === '/' ||
-    url.pathname.endsWith('/index.html')
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.includes('/js/') ||
+    url.pathname.includes('/css/')
   );
-  const fetchReq = isHtmlNav
+  const fetchReq = isAppAsset
     ? new Request(event.request, { cache: 'no-store' })
     : event.request;
 

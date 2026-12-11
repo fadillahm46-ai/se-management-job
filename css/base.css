@@ -1,0 +1,674 @@
+html {
+  font-size: 12.5px;
+  /* Skala compact desktop: ~22% lebih ringkas */
+  touch-action: manipulation;
+}
+
+.tab-pane {
+  contain: layout style;
+}
+
+@media (max-width: 640px) {
+  html {
+    font-size: 11.5px;
+    /* Skala compact mobile: ~28-30% lebih ringkas & luas */
+  }
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #F8F9FA;
+  color: #1E293B;
+  overflow-x: hidden;
+  touch-action: manipulation;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -moz-user-select: text !important;
+  -ms-user-select: text !important;
+}
+
+/* Mengaktifkan pemilihan teks secara global agar pengguna dapat memblok dan menyalin teks di web */
+*,
+html,
+body,
+main,
+section,
+article,
+table,
+tbody,
+tr,
+td,
+p,
+span,
+div,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+input,
+textarea,
+pre,
+code,
+b,
+strong,
+i,
+em {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -moz-user-select: text !important;
+  -ms-user-select: text !important;
+}
+
+/* Hanya tombol kontrol atau icon interaktif tertentu yang tidak perlu terblok saat diklik */
+button,
+svg,
+.mob-nav-btn,
+#mobile-bottom-nav {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Warna highlight saat teks diblok dengan kursor mouse (Terlihat jelas dan modern) */
+::selection {
+  background-color: #93C5FD !important;
+  /* Soft Sky Blue */
+  color: #0F172A !important;
+  /* Deep Slate 900 */
+}
+
+::-moz-selection {
+  background-color: #93C5FD !important;
+  color: #0F172A !important;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Hilangkan native dropdown arrow di HP & browser agar tidak double dengan SVG chevron */
+#dash-filter-shift,
+#dash-filter-cluster,
+select.appearance-none {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+
+#dash-filter-shift::-ms-expand,
+#dash-filter-cluster::-ms-expand,
+select.appearance-none::-ms-expand {
+  display: none !important;
+}
+
+/* Custom Symmetrical Font Size Range Slider */
+.custom-font-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: #CBD5E1;
+  border-radius: 9999px;
+  outline: none;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.custom-font-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2563EB;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.custom-font-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35);
+}
+
+.custom-font-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2563EB;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+  cursor: pointer;
+}
+
+/* Haptic Feedback & Tactile Touch untuk Mobile Bottom Navigation */
+#mobile-bottom-nav {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mob-nav-btn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.mob-nav-btn:active {
+  transform: scale(0.91);
+  transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mob-nav-btn:active svg {
+  transform: scale(0.88);
+  transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes mobNavPop {
+  0% {
+    transform: scale(0.92);
+  }
+
+  50% {
+    transform: scale(1.15);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+.mob-nav-pop svg {
+  animation: mobNavPop 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+/* ========================================================================== */
+/* ATURAN SKALA 30% LEBIH KECIL (COMPACT SCH) DI HP & DESKTOP (SEMUA SCH & AKSES) */
+/* ========================================================================== */
+#lt-schedule-table-container,
+#wt-schedule-table-container {
+  font-size: 0.72rem !important;
+}
+
+/* Container Card Schedule: border-radius & margin lebih ringkas */
+#lt-schedule-table-container>div,
+#wt-schedule-table-container>div {
+  border-radius: 0.85rem !important;
+  margin-bottom: 0.65rem !important;
+}
+
+/* Header Banner Schedule (Hijau / Cyan) */
+#lt-schedule-table-container .bg-emerald-800,
+#lt-schedule-table-container .bg-emerald-700,
+#wt-schedule-table-container .bg-cyan-700,
+#wt-schedule-table-container .bg-cyan-600 {
+  padding: 0.35rem 0.65rem !important;
+}
+
+#lt-schedule-table-container .bg-emerald-800 span,
+#lt-schedule-table-container .bg-emerald-700 span,
+#wt-schedule-table-container .bg-cyan-700 span,
+#wt-schedule-table-container .bg-cyan-600 span {
+  font-size: 0.70rem !important;
+}
+
+#lt-schedule-table-container .bg-emerald-800 button,
+#lt-schedule-table-container .bg-emerald-700 button,
+#wt-schedule-table-container .bg-cyan-700 button,
+#wt-schedule-table-container .bg-cyan-600 button {
+  padding: 0.15rem 0.45rem !important;
+  font-size: 0.65rem !important;
+  border-radius: 0.4rem !important;
+}
+
+/* Cluster Bar Sub-Header */
+#lt-schedule-table-container .bg-emerald-50\/70,
+#wt-schedule-table-container .bg-cyan-50\/70,
+#lt-schedule-table-container [class*="bg-emerald-50"],
+#wt-schedule-table-container [class*="bg-cyan-50"] {
+  padding: 0.25rem 0.55rem !important;
+}
+
+#lt-schedule-table-container .bg-emerald-50\/70 span,
+#wt-schedule-table-container .bg-cyan-50\/70 span,
+#lt-schedule-table-container [class*="bg-emerald-50"] span,
+#wt-schedule-table-container [class*="bg-cyan-50"] span {
+  font-size: 0.68rem !important;
+}
+
+#lt-schedule-table-container .bg-emerald-50\/70 button,
+#wt-schedule-table-container .bg-cyan-50\/70 button,
+#lt-schedule-table-container [class*="bg-emerald-50"] button,
+#wt-schedule-table-container [class*="bg-cyan-50"] button {
+  padding: 0.1rem 0.35rem !important;
+  font-size: 0.62rem !important;
+  border-radius: 0.35rem !important;
+}
+
+/* Table Schedule Thead */
+#lt-schedule-table-container thead,
+#wt-schedule-table-container thead {
+  font-size: 0.65rem !important;
+}
+
+#lt-schedule-table-container th,
+#wt-schedule-table-container th {
+  padding: 0.25rem 0.35rem !important;
+  font-size: 0.65rem !important;
+  letter-spacing: normal !important;
+}
+
+/* Table Schedule Tbody */
+#lt-schedule-table-container tbody,
+#wt-schedule-table-container tbody {
+  font-size: 0.70rem !important;
+}
+
+#lt-schedule-table-container td,
+#wt-schedule-table-container td {
+  padding: 0.25rem 0.35rem !important;
+  font-size: 0.70rem !important;
+  line-height: 1.25 !important;
+}
+
+/* Angka & No Lambung Unit: 30% Lebih Kecil (sebelumnya 15-16px, kini ~11px) */
+#lt-schedule-table-container button[onclick*="openJobDetailModal"],
+#wt-schedule-table-container button[onclick*="openJobDetailModal"] {
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  font-weight: 900 !important;
+  letter-spacing: normal !important;
+}
+
+/* Waktu / Jam & Angka Mono */
+#lt-schedule-table-container .font-mono,
+#wt-schedule-table-container .font-mono {
+  font-size: 0.68rem !important;
+}
+
+/* Type Unit (misal: PPA_PC 2000-8) */
+#lt-schedule-table-container td span.uppercase,
+#wt-schedule-table-container td span.uppercase {
+  font-size: 0.58rem !important;
+  line-height: 1.1 !important;
+}
+
+/* Kolom Lokasi SCH LT & WT (Teks Hitam) */
+#lt-schedule-table-container td span[class*="text-slate-950"],
+#wt-schedule-table-container td span[class*="text-slate-950"] {
+  font-size: 0.72rem !important;
+  color: #020617 !important;
+  font-weight: 700 !important;
+}
+
+/* Badge Armada */
+#lt-schedule-table-container button[onclick*="openQuickArmadaSelector"],
+#wt-schedule-table-container button[onclick*="openQuickArmadaSelector"],
+#lt-schedule-table-container span[class*="font-mono"],
+#wt-schedule-table-container span[class*="font-mono"] {
+  padding: 0.1rem 0.35rem !important;
+  font-size: 0.65rem !important;
+  border-radius: 0.35rem !important;
+}
+
+/* Personil (OPT & MP) */
+#lt-schedule-table-container td div[class*="text-slate-700"],
+#wt-schedule-table-container td div[class*="text-slate-700"],
+#lt-schedule-table-container td div[class*="text-slate-600"],
+#wt-schedule-table-container td div[class*="text-slate-600"] {
+  font-size: 0.65rem !important;
+  line-height: 1.2 !important;
+}
+
+#lt-schedule-table-container td span[class*="text-slate-400"],
+#wt-schedule-table-container td span[class*="text-slate-400"] {
+  font-size: 0.60rem !important;
+}
+
+/* Tombol ACTION */
+#lt-schedule-table-container button[onclick*="openActionDecision"],
+#wt-schedule-table-container button[onclick*="openActionDecision"] {
+  padding: 0.15rem 0.45rem !important;
+  font-size: 0.62rem !important;
+  letter-spacing: 0.03em !important;
+  border-radius: 0.35rem !important;
+}
+
+/* Badge Tambahan (+ AC, PENDING, dsb) */
+#lt-schedule-table-container span[class*="border-blue-200"],
+#wt-schedule-table-container span[class*="border-blue-200"] {
+  padding: 0.05rem 0.25rem !important;
+  font-size: 0.58rem !important;
+}
+
+/* ========================================================================== */
+/* SISTEM DROPDOWN MODERN ALA FOTO 2 UNTUK SEMUA DROPDOWN & SELECT PADA WEB */
+/* ========================================================================== */
+select:not(.native-hidden-select):not(.hidden) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b' stroke-width='2.2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.75rem center !important;
+  background-size: 0.95rem 0.95rem !important;
+  padding-right: 2.25rem !important;
+  cursor: pointer;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+}
+
+select:not(.native-hidden-select):not(.hidden):hover {
+  border-color: #059669;
+  background-color: #f8fafc;
+}
+
+select:not(.native-hidden-select):not(.hidden):focus {
+  outline: none !important;
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
+  background-color: #ffffff !important;
+}
+
+select optgroup {
+  font-weight: 800;
+  font-size: 0.72rem;
+  color: #334155;
+  background-color: #f1f5f9;
+  padding: 0.4rem 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+select option {
+  font-weight: 600;
+  font-size: 0.78rem;
+  color: #1e293b;
+  background-color: #ffffff;
+  padding: 0.45rem 0.6rem;
+}
+
+/* ========================================================================== */
+/* ATURAN FREEZE TABLE HEADER (MENU LAIN AKTIF, KHUSUS SCH LT & WT NONAKTIF)  */
+/* ========================================================================== */
+.table-freeze-container {
+  max-height: calc(100vh - 205px);
+  overflow-y: auto !important;
+  overflow-x: auto !important;
+  position: relative;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 1rem;
+}
+
+@media (max-width: 640px) {
+  .table-freeze-container {
+    max-height: calc(100vh - 235px);
+  }
+}
+
+.table-freeze-container-compact {
+  max-height: 480px;
+  overflow-y: auto !important;
+  overflow-x: auto !important;
+  position: relative;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.75rem;
+}
+
+/* Sticky Header untuk menu yang mengaktifkan freeze: Riwayat Selesai, Air Cleaner, PICA, Master Data */
+.table-freeze-container thead,
+.table-freeze-container table thead,
+.table-freeze-container-compact thead,
+.table-freeze-container-compact table thead,
+#ac-table-thead,
+#ac-replace-table-thead {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 25 !important;
+}
+
+.table-freeze-container thead th,
+.table-freeze-container table thead th,
+.table-freeze-container-compact thead th,
+.table-freeze-container-compact table thead th,
+#ac-table-thead th,
+#ac-replace-table-thead th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 25 !important;
+  box-shadow: inset 0 -1.5px 0 rgba(203, 213, 225, 0.9), 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+}
+
+.table-freeze-container thead.bg-slate-50 th,
+.table-freeze-container thead.bg-slate-50\/90 th,
+.table-freeze-container thead.bg-slate-100 th,
+.table-freeze-container-compact thead.bg-slate-50 th,
+.table-freeze-container-compact thead.bg-slate-50\/90 th,
+.table-freeze-container-compact thead.bg-slate-100 th {
+  background-color: #F8FAFC !important;
+  color: #334155 !important;
+}
+
+.dark-mode .table-freeze-container thead.bg-slate-50 th,
+.dark-mode .table-freeze-container thead.bg-slate-50\/90 th,
+.dark-mode .table-freeze-container thead.bg-slate-100 th,
+.dark-mode .table-freeze-container-compact thead.bg-slate-50 th,
+.dark-mode .table-freeze-container-compact thead.bg-slate-100 th {
+  background-color: #1E293B !important;
+  color: #F1F5F9 !important;
+  box-shadow: inset 0 -1.5px 0 rgba(51, 65, 85, 0.9);
+}
+
+/* ========================================================================== */
+/* KHUSUS MENU SCH LUBETRUCK & WATER TRUCK: FREEZE HEADER DIHILANGKAN TOTAL   */
+/* Bebas scroll alami tanpa freeze thead/th di semua akun & akses operasional */
+/* ========================================================================== */
+#lt-schedule-table-container,
+#wt-schedule-table-container,
+#tab-lt-schedule,
+#tab-wt-schedule,
+#lt-schedule-table-container table,
+#wt-schedule-table-container table,
+#tab-lt-schedule table,
+#tab-wt-schedule table,
+#lt-schedule-table-container thead,
+#wt-schedule-table-container thead,
+#tab-lt-schedule thead,
+#tab-wt-schedule thead,
+#lt-schedule-table-container thead th,
+#wt-schedule-table-container thead th,
+#tab-lt-schedule thead th,
+#tab-wt-schedule thead th,
+#lt-schedule-table-container th,
+#wt-schedule-table-container th,
+#tab-lt-schedule th,
+#tab-wt-schedule th,
+#lt-schedule-table-container [class*="sticky"],
+#wt-schedule-table-container [class*="sticky"],
+#tab-lt-schedule [class*="sticky"],
+#tab-wt-schedule [class*="sticky"] {
+  position: static !important;
+  top: auto !important;
+  bottom: auto !important;
+  z-index: auto !important;
+  box-shadow: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* ========================================================================== */
+/* MODE HP: RIWAYAT MENGGUNAKAN INTERNAL SCROLL AGAR THEAD TETAP FREEZE/DIAM  */
+/* SERTA MENGHINDARI TABRAKAN FILTER BAR & HEADER TABEL                       */
+/* ========================================================================== */
+@media (max-width: 767px) {
+
+  #tab-completed>div:first-child,
+  #comp-bulk-action-bar,
+  #tab-pica>div:first-child,
+  #tab-pica [class*="sticky"],
+  #pica-table-card [class*="sticky"] {
+    position: relative !important;
+    top: auto !important;
+    bottom: auto !important;
+    z-index: 10 !important;
+  }
+
+  /* Riwayat Selesai di HP: Card tabel terkunci setinggi sisa viewport, internal scroll di .table-freeze-container */
+  #completed-table-card,
+  #completed-table-container>div {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 335px);
+    min-height: 290px !important;
+    overflow: hidden !important;
+  }
+
+  #completed-table-container .table-freeze-container {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    padding-top: 0 !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior-y: contain;
+  }
+
+  #completed-table-container thead,
+  #completed-table-container table thead,
+  #completed-table-container .table-freeze-container thead,
+  #completed-table-container thead th,
+  #completed-table-container table thead th,
+  #completed-table-container .table-freeze-container thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 20 !important;
+    background-color: #f1f5f9 !important;
+  }
+
+  #completed-table-container thead th,
+  #completed-table-container table thead th,
+  #completed-table-container .table-freeze-container thead th {
+    box-shadow: inset 0 -1.5px 0 rgba(203, 213, 225, 0.95), 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+  }
+
+  html.dark-mode #completed-table-container thead,
+  html.dark-mode #completed-table-container table thead,
+  html.dark-mode #completed-table-container thead th,
+  html.dark-mode #completed-table-container .table-freeze-container thead th {
+    background-color: #1e293b !important;
+    box-shadow: inset 0 -1.5px 0 rgba(71, 85, 105, 0.85), 0 1px 3px 0 rgba(0, 0, 0, 0.3) !important;
+  }
+
+  #tab-pica thead,
+  #tab-pica thead th,
+  #tab-pica table thead,
+  #tab-pica table thead th,
+  #pica-table-card thead,
+  #pica-table-card thead th,
+  #pica-table-card .table-freeze-container thead,
+  #pica-table-card .table-freeze-container thead th,
+  #pica-table-card .table-freeze-container table thead th,
+  #pica-table-card th {
+    position: static !important;
+    top: auto !important;
+    bottom: auto !important;
+    z-index: auto !important;
+    box-shadow: none !important;
+  }
+}
+
+/* ========================================================================== */
+/* RIWAYAT SELESAI: FOOTER FLUSH MENEMPEL DI GARIS BAWAH TANPA SPACE KOSONG  */
+/* ========================================================================== */
+@media (min-width: 768px) {
+  #tab-completed {
+    margin-bottom: -1.5rem !important;
+    padding-bottom: 0 !important;
+  }
+
+  #tab-completed>div:first-child {
+    margin-bottom: 0.5rem !important;
+  }
+
+  #completed-table-container>div {
+    height: calc(100vh - 114px) !important;
+    min-height: calc(100vh - 114px) !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-bottom-width: 0 !important;
+  }
+
+  #completed-table-container .table-freeze-container {
+    flex: 1 1 0% !important;
+    height: 100% !important;
+    max-height: none !important;
+  }
+
+  /* AIR CLEANER REPLACE: FOOTER FLUSH MENEMPEL DI GARIS BAWAH TANPA SPACE KOSONG */
+  #tab-air-cleaner-monitor.ac-replace-flush-mode {
+    margin-bottom: -1.5rem !important;
+    padding-bottom: 0 !important;
+  }
+
+  #ac-replace-table-container {
+    margin-bottom: 0 !important;
+    height: calc(100vh - 188px);
+    min-height: 320px;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-bottom-width: 0 !important;
+  }
+
+  #ac-replace-scroll-wrap {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    border-radius: 0 !important;
+  }
+}
+
+@media (max-width: 767px) {
+  #ac-replace-table-container {
+    height: calc(100dvh - 300px);
+    min-height: 290px;
+  }
+
+  #ac-replace-scroll-wrap {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    border-radius: 0 !important;
+  }
+}
