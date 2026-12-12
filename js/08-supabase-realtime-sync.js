@@ -11,7 +11,10 @@ function debouncedRefreshUI() {
     refreshActiveTable();
     if (state.activeTab === 'dashboard') {
       try {
-        if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol') {
+        const isExecDash = (typeof isExecutiveDashboardRole === 'function')
+          ? isExecutiveDashboardRole(state.currentUser?.role)
+          : ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(String(state.currentUser?.role || '').toLowerCase());
+        if (isExecDash) {
           refreshDashboardData();
         } else {
           renderManpowerDashboard();
@@ -3154,6 +3157,8 @@ function teardownSupabaseSession() {
     window._supabaseBootedForNrp = null;
     window._supabaseBootPromise = null;
     window._initialBootJobsPending = false;
+    window._initialBootHistoryPending = false;
+    window._initialBootHistoryPromise = null;
     const statusEl = document.getElementById('header-db-status');
     if (statusEl) statusEl.textContent = 'Siap';
   } catch (e) { }
@@ -3186,13 +3191,18 @@ async function initSupabase(forceReinit = false) {
   const statusEl = document.getElementById('header-db-status');
   if (statusEl) statusEl.textContent = 'Online';
 
-  // Set flag sinkronisasi awal secara sinkron SEBELUM await agar refreshDashboardData() menunggu Hot-Window tanpa double-fetch
+  // Set flag sinkronisasi awal secara sinkron SEBELUM await agar refreshDashboardData() menampilkan 0/loading sampai data lengkap
   window._initialBootJobsPending = true;
+  const _bootUserRole = String(state.currentUser?.role || 'user').toLowerCase().trim();
+  const _isBootExecDashRole = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_bootUserRole);
+  if (_isBootExecDashRole) {
+    window._initialBootHistoryPending = true;
+  }
 
   const bootPromise = (async () => {
     try {
       // Cek role pengguna: apakah operator lapangan?
-      const userRole = String(state.currentUser?.role || 'user').toLowerCase();
+      const userRole = _bootUserRole;
       const isFieldOp = (userRole === 'mp_lt' || userRole === 'mp_wt' || userRole === 'oilman' || userRole === 'washingman' || userRole === 'operator' || userRole === 'user');
 
       // Muat master data (Armada & Populasi Unit pakai Fingerprint Check; skip tabel user/kontak penuh untuk role lapangan)
@@ -3207,15 +3217,51 @@ async function initSupabase(forceReinit = false) {
         : Promise.resolve());
 
       // OPTIMASI BOOT AWAL (Hemat Egress & Anti Double-Fetch):
-      // Saat startup, HANYA muat Jadwal Aktif (`loadJobsFromSupabase`) dengan Hot-Window terfokus.
-      // Riwayat Selesai, Air Cleaner, PICA, dan Roster 30-hari dimuat secara On-Demand (Lazy-Load) saat tab terkait dibuka.
+      // Untuk role Dashboard manajemen, tarik Jadwal Aktif + Riwayat Selesai periode Dashboard secara PARALEL sejak detik 0
+      // sehingga begitu boot selesai, angka Dashboard langsung 100% lengkap sekaligus (bukan bertahap/setengah matang).
       const bootJobsPromise = (typeof loadJobsFromSupabase === 'function' ? loadJobsFromSupabase() : Promise.resolve())
         .finally(() => {
           window._initialBootJobsPending = false;
         });
       window._initialBootJobsPromise = bootJobsPromise;
+
+      let bootHistoryPromise = Promise.resolve();
+      if (_isBootExecDashRole && typeof loadJobHistoryFromSupabase === 'function') {
+        const defWeek = (typeof getMiningWeekRange === 'function')
+          ? getMiningWeekRange(new Date())
+          : { startDate: getEffectiveTodayString(), endDate: getEffectiveTodayString() };
+        const dashStartVal = document.getElementById('dash-filter-start')?.value || defWeek.startDate;
+        const dashEndVal = document.getElementById('dash-filter-end')?.value || defWeek.endDate;
+        const histStart = dashStartVal <= dashEndVal ? dashStartVal : dashEndVal;
+        const histEnd = dashEndVal >= dashStartVal ? dashEndVal : dashStartVal;
+        window._dashboardLoadedHistRanges = window._dashboardLoadedHistRanges || new Set();
+        const histKey = `${histStart}_${histEnd}`;
+        window._dashboardLoadedHistRanges.add(histKey);
+        bootHistoryPromise = loadJobHistoryFromSupabase(false, histStart, histEnd)
+          .catch(() => {
+            window._dashboardLoadedHistRanges?.delete(histKey);
+            window._dashHistAttemptedFailed = window._dashHistAttemptedFailed || new Set();
+            window._dashHistAttemptedFailed.add(histKey);
+          })
+          .finally(() => {
+            window._initialBootHistoryPending = false;
+            const okNow = (typeof window.isHistoryRangeCovered === 'function')
+              ? window.isHistoryRangeCovered(histStart, histEnd)
+              : !window._lastHistoryFetchFailed;
+            if (!okNow) {
+              window._dashboardLoadedHistRanges?.delete(histKey);
+              window._dashHistAttemptedFailed = window._dashHistAttemptedFailed || new Set();
+              window._dashHistAttemptedFailed.add(histKey);
+            }
+          });
+      } else {
+        window._initialBootHistoryPending = false;
+      }
+      window._initialBootHistoryPromise = bootHistoryPromise;
+
       const bootTasks = [
         bootJobsPromise,
+        bootHistoryPromise,
         rosterBootTask,
         ...masterLoadTasks
       ];
@@ -3253,6 +3299,7 @@ async function initSupabase(forceReinit = false) {
       refreshActiveTable();
     } catch (e) {
       window._initialBootJobsPending = false;
+      window._initialBootHistoryPending = false;
       console.warn('[Supabase] Init gagal, menggunakan local fallback:', e);
     } finally {
       window._supabaseBootPromise = null;

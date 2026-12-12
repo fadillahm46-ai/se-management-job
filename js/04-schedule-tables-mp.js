@@ -1831,6 +1831,12 @@ function findJobById(jobId) {
   return null;
 }
 
+function isExecutiveDashboardRole(role) {
+  const r = String(role || '').toLowerCase().trim();
+  return ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(r);
+}
+window.isExecutiveDashboardRole = isExecutiveDashboardRole;
+
 function refreshActiveTable() {
   if (state.activeTab === 'lt-schedule') renderLtScheduleTable();
   else if (state.activeTab === 'wt-schedule') renderWtScheduleTable();
@@ -1850,7 +1856,7 @@ function refreshActiveTable() {
   }
   else if (state.activeTab === 'more') renderFullMoreMenu();
   else if (state.activeTab === 'dashboard') {
-    if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol') refreshDashboardData();
+    if (isExecutiveDashboardRole(state.currentUser?.role)) refreshDashboardData();
     else renderManpowerDashboard();
   }
 }
@@ -2252,8 +2258,15 @@ function renderManpowerDashboard() {
   if (!isMpHistCovered && !mpHistOnCooldown && state.supabaseClient && !window._mpHistoryAutoLoading && typeof loadJobHistoryFromSupabase === 'function') {
     window._mpHistoryAutoLoading = true;
     window._mpLastHistFetchTs = Date.now();
-    loadJobHistoryFromSupabase(false, mpHistStartStr, mpHistEndStr, { scope: mpScope }).finally(() => {
+    window._mpHistAttemptedFailed = false;
+    loadJobHistoryFromSupabase(false, mpHistStartStr, mpHistEndStr, { scope: mpScope }).catch(() => {
+      window._mpHistAttemptedFailed = true;
+    }).finally(() => {
       window._mpHistoryAutoLoading = false;
+      const mpOk = (typeof window.isHistoryRangeCovered === 'function')
+        ? window.isHistoryRangeCovered(mpHistStartStr, mpHistEndStr, mpScope)
+        : !window._lastHistoryFetchFailed;
+      if (!mpOk) window._mpHistAttemptedFailed = true;
       renderManpowerDashboard();
     });
   }
@@ -2531,9 +2544,22 @@ function renderManpowerDashboard() {
     }
   });
 
-  const doneAchList = Array.from(doneAchMap.values());
-  const nonAchList = Array.from(nonAchMap.values());
-  let pendingJobs = Array.from(pendingMap.values());
+  const isMpSyncing = Boolean(
+    state.supabaseClient &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+    (
+      window._initialBootJobsPending ||
+      window.globalDataCache?.isFetchingActiveJobs ||
+      window._mpHistoryAutoLoading ||
+      window._mpTopUpDateLoading ||
+      (!isMpHistCovered && !mpHistOnCooldown && !window._mpHistAttemptedFailed)
+    )
+  );
+
+  const doneAchList = isMpSyncing ? [] : Array.from(doneAchMap.values());
+  const nonAchList = isMpSyncing ? [] : Array.from(nonAchMap.values());
+  let pendingJobs = isMpSyncing ? [] : Array.from(pendingMap.values());
+  window._mpDashboardRenderedInZeroLoading = isMpSyncing;
 
   const doneAch = doneAchList.length;
   const nonAch = nonAchList.length;
@@ -2712,15 +2738,23 @@ function renderManpowerDashboard() {
   const unprogressBadge = document.getElementById('mp-unprogress-badge');
 
   if (unprogressBadge) {
-    unprogressBadge.textContent = `${pendingCount} Unit Menunggu`;
-    unprogressBadge.className = pendingCount === 0
-      ? 'px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800'
-      : 'px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-900 animate-pulse';
+    unprogressBadge.textContent = isMpSyncing ? 'Memuat...' : `${pendingCount} Unit Menunggu`;
+    unprogressBadge.className = isMpSyncing
+      ? 'px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-slate-100 text-slate-600'
+      : (pendingCount === 0
+        ? 'px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800'
+        : 'px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-900 animate-pulse');
   }
 
   if (unprogressTbody) {
     unprogressTbody.innerHTML = '';
-    if (pendingJobs.length === 0) {
+    if (isMpSyncing) {
+      if (typeof showTableLazyLoading === 'function') {
+        showTableLazyLoading(unprogressTbody, 'Menarik data jadwal & riwayat...', 'emerald', 4);
+      } else {
+        unprogressTbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400 italic text-[11px]">Menarik data lengkap dari server...</td></tr>`;
+      }
+    } else if (pendingJobs.length === 0) {
       unprogressTbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400 italic text-[11px]">Seluruh penugasan jadwal telah selesai dikerjakan!</td></tr>`;
     } else {
       pendingJobs.forEach(job => {
@@ -2841,6 +2875,236 @@ function handleDateFilterChange(prefix) {
   }
 }
 
+function getActiveDashboardDateRange() {
+  const isDashPending = (typeof isFilterGroupPending === 'function') && isFilterGroupPending('dashboard');
+  const currentDefWeek = (typeof getMiningWeekRange === 'function') ? getMiningWeekRange(new Date()) : { startDate: '2026-11-01', endDate: '2026-11-07' };
+  let startDate = (typeof getEffectiveFilterValue === 'function')
+    ? getEffectiveFilterValue('dashboard', 'dash-filter-start', currentDefWeek.startDate)
+    : (document.getElementById('dash-filter-start')?.value || currentDefWeek.startDate);
+  let endDate = (typeof getEffectiveFilterValue === 'function')
+    ? getEffectiveFilterValue('dashboard', 'dash-filter-end', currentDefWeek.endDate)
+    : (document.getElementById('dash-filter-end')?.value || currentDefWeek.endDate);
+  if (startDate > endDate) {
+    const t = startDate;
+    startDate = endDate;
+    endDate = t;
+  }
+  return { startDate, endDate };
+}
+
+function isDashboardCloudSyncing(startDate, endDate) {
+  const dashRole = String(state.currentUser?.role || '').toLowerCase();
+  const canFetchDashCloud = Boolean(
+    state.supabaseClient &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+    state.currentUser &&
+    state.activeTab === 'dashboard' &&
+    isExecutiveDashboardRole(dashRole)
+  );
+  if (!canFetchDashCloud) return false;
+
+  if (
+    window._initialBootJobsPending ||
+    window._initialBootHistoryPending ||
+    window.globalDataCache?.isFetchingActiveJobs ||
+    window.globalDataCache?.isFetchingArchive ||
+    window._dashWaitingBootSync
+  ) {
+    return true;
+  }
+
+  const sD = startDate || getActiveDashboardDateRange().startDate;
+  const eD = endDate || getActiveDashboardDateRange().endDate;
+  const histRangeKey = `${sD}_${eD}`;
+  const isDashHistCovered = (typeof window.isHistoryRangeCovered === 'function')
+    ? window.isHistoryRangeCovered(sD, eD)
+    : Boolean(window._dashboardLoadedHistRanges?.has(histRangeKey) && window._hasLoadedJobHistory);
+  const histFailed = Boolean(window._dashHistAttemptedFailed?.has(histRangeKey));
+  if (!isDashHistCovered && !histFailed) {
+    return true;
+  }
+
+  if (sD && eD && window.globalDataCache?.loadedDates) {
+    let missingMin = '';
+    let missingMax = '';
+    let cur = new Date(sD);
+    const endObj = new Date(eD);
+    let guard = 0;
+    while (!isNaN(cur.getTime()) && !isNaN(endObj.getTime()) && cur <= endObj && guard < 120) {
+      guard++;
+      const dStr = cur.toISOString().split('T')[0];
+      if (!window.globalDataCache.loadedDates.has(dStr)) {
+        if (!missingMin) missingMin = dStr;
+        missingMax = dStr;
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+    if (missingMin && missingMax) {
+      const missingRangeKey = `${missingMin}_${missingMax}`;
+      if (!window._dashboardAttemptedArchiveRanges?.has(missingRangeKey)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+window.isDashboardCloudSyncing = isDashboardCloudSyncing;
+
+/**
+ * Mengatur seluruh angka, badge, tabel, dan grafik Dashboard ke nilai 0 / loading yang bersih
+ * selama tarikan data cloud (Supabase) masih berlangsung, sehingga angka parsial tidak tampil sesaat.
+ */
+function renderDashboardZeroLoadingState(statusText = 'Menarik Data...') {
+  window._dashboardRenderedInZeroLoading = true;
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  const setWidth = (id, w) => {
+    const el = document.getElementById(id);
+    if (el) el.style.width = w;
+  };
+
+  setText('metric-total-scheduled', '0');
+  setText('metric-achieved', '0');
+  setText('metric-achieved-pct', '0.0%');
+  setText('metric-non-achieved', '0');
+  setText('metric-nonach-pct', '0.0%');
+  setText('metric-pending', '0');
+  setText('metric-unscheduled-count', '0');
+  setText('dash-big-ach-rate', '0.0%');
+
+  const kpiBadgeEl = document.getElementById('dash-kpi-status-badge');
+  if (kpiBadgeEl) {
+    kpiBadgeEl.textContent = statusText;
+    kpiBadgeEl.className = 'text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 animate-pulse';
+  }
+
+  setText('dash-health-pct', '0%');
+  const healthLabelEl = document.getElementById('dash-health-label');
+  if (healthLabelEl) {
+    healthLabelEl.textContent = 'Memuat...';
+    healthLabelEl.className = 'text-[8.5px] font-bold uppercase text-slate-500';
+  }
+  setText('dash-err-count', '0');
+  setText('dash-warn-count', '0');
+  setText('dash-total-donut-center', '0');
+
+  setWidth('dash-bar-ach', '0%');
+  setWidth('dash-bar-pending', '0%');
+  setWidth('dash-bar-nonach', '0%');
+  setText('dash-audit-total-label', 'Menarik data dari server...');
+  setText('dash-audit-ach-count', '0 Job');
+  setText('dash-audit-pending-count', '0 Job');
+  setText('dash-audit-nonach-count', '0 Job');
+  const compLbl = document.getElementById('dash-compliance-label');
+  if (compLbl) {
+    compLbl.textContent = 'MEMUAT DATA...';
+    compLbl.className = 'text-xs font-black text-slate-500';
+  }
+
+  setText('dash-comp-selatan', '0%');
+  setWidth('dash-bar-comp-selatan', '0%');
+  setText('dash-comp-tengah', '0%');
+  setWidth('dash-bar-comp-tengah', '0%');
+  setText('dash-comp-utara', '0%');
+  setWidth('dash-bar-comp-utara', '0%');
+
+  setText('dash-cat-greasing-val', '0 Job (0.0%)');
+  setText('dash-cat-coal-val', '0 Job (0.0%)');
+  setText('dash-cat-noncoal-val', '0 Job (0.0%)');
+  setText('dash-cat-rom-val', '0 Job (0.0%)');
+  setText('dash-cat-aircleaner-val', '0 Job (0.0%)');
+  setText('dash-cat-topup-val', '0 Job (0.0%)');
+  setText('dash-cat-unsched-val', '0 Job (Di luar SCH)');
+
+  setText('dash-legend-small', '0');
+  setText('dash-legend-digger', '0');
+  setText('dash-legend-coal', '0');
+  setText('dash-legend-rom', '0');
+  setText('dash-legend-air', '0');
+  setText('dash-legend-unsched', '0');
+
+  setText('dash-armada-donut-total', '0');
+  setText('dash-armada-footer-count', '0 Armada Selesai');
+
+  const topKendalaList = document.getElementById('dash-top-kendala-list');
+  if (topKendalaList) {
+    topKendalaList.innerHTML = `<div class="py-3 text-center text-slate-400 italic text-[11px] animate-pulse">Menarik data kendala lengkap dari server...</div>`;
+  }
+  const progressListEl = document.getElementById('dash-armada-progress-list');
+  if (progressListEl) {
+    progressListEl.innerHTML = `<div class="py-6 text-center text-slate-400 italic text-[11px] animate-pulse">Menarik ringkasan beban armada...</div>`;
+  }
+
+  const destroyIfExists = (inst) => {
+    try { if (inst && typeof inst.destroy === 'function') inst.destroy(); } catch (e) { }
+    return null;
+  };
+  if (typeof achievementTrendChartInstance !== 'undefined') achievementTrendChartInstance = destroyIfExists(achievementTrendChartInstance);
+  if (typeof armadaDonutChartInstance !== 'undefined') armadaDonutChartInstance = destroyIfExists(armadaDonutChartInstance);
+  if (typeof healthGaugeChartInstance !== 'undefined') healthGaugeChartInstance = destroyIfExists(healthGaugeChartInstance);
+  if (typeof categoryDonutChartInstance !== 'undefined') categoryDonutChartInstance = destroyIfExists(categoryDonutChartInstance);
+  if (typeof kpiEventJobChartInstance !== 'undefined') kpiEventJobChartInstance = destroyIfExists(kpiEventJobChartInstance);
+  if (typeof kpiDurationJobChartInstance !== 'undefined') kpiDurationJobChartInstance = destroyIfExists(kpiDurationJobChartInstance);
+  if (typeof kpiUnscheduledDurationChartInstance !== 'undefined') kpiUnscheduledDurationChartInstance = destroyIfExists(kpiUnscheduledDurationChartInstance);
+  if (typeof kpiAchScheduleBarChartInstance !== 'undefined') kpiAchScheduleBarChartInstance = destroyIfExists(kpiAchScheduleBarChartInstance);
+  if (typeof kpiOpportunityChartInstance !== 'undefined') kpiOpportunityChartInstance = destroyIfExists(kpiOpportunityChartInstance);
+
+  // Reset metrik 3 kartu KPI, ACH Schedule, & Opportunity ke 0
+  setText('kpi-event-center-pct', '0%');
+  setText('kpi-event-legend-sch', 'Schedule (0%)');
+  setText('kpi-event-legend-unsch', 'Unschedule (0%)');
+  setText('kpi-event-table-sch', '0');
+  setText('kpi-event-table-unsch', '0');
+  setText('kpi-event-table-total', '0 Event');
+  setText('kpi-event-header-total', 'Total Event: 0');
+
+  setText('kpi-dur-center-pct', '0%');
+  setText('kpi-dur-legend-sch', 'Schedule (0%)');
+  setText('kpi-dur-legend-unsch', 'Unschedule (0%)');
+  setText('kpi-dur-table-sch', '0 Jam');
+  setText('kpi-dur-table-unsch', '0 Jam');
+  setText('kpi-dur-table-total', '0 Jam');
+  setText('kpi-dur-header-total', 'Total: 0 Jam');
+
+  setText('kpi-unsch-dur-table-greasing', '0 Jam 0 Menit');
+  setText('kpi-unsch-dur-table-addoil', '0 Jam 0 Menit');
+  setText('kpi-unsch-dur-table-aircleaner', '0 Jam 0 Menit');
+  setText('kpi-unsch-dur-table-washing', '0 Jam 0 Menit');
+  setText('kpi-unsch-dur-table-total', '0 Jam 0 Menit');
+  setText('kpi-unsch-dur-header-total', 'Total: 0 Jam 0 Menit');
+  setText('kpi-unsch-dur-center-pct', '0%');
+  setText('kpi-unsch-dur-center-label', '-');
+  setText('kpi-unsch-dur-legend-greasing', 'Greasing (0%)');
+  setText('kpi-unsch-dur-legend-addoil', 'Add Oil (0%)');
+  setText('kpi-unsch-dur-legend-aircleaner', 'Clean Air Cleaner (0%)');
+  setText('kpi-unsch-dur-legend-washing', 'Washing Request (0%)');
+
+  setText('kpi-opp-table-sesuai', '0');
+  setText('kpi-opp-table-tidaksesuai', '0');
+  setText('kpi-opp-table-total', '0 Event');
+  setText('kpi-opp-legend-sesuai', 'SESUAI REGULASI (0%)');
+  setText('kpi-opp-legend-tidaksesuai', 'TIDAK SESUAI REGULASI (0%)');
+
+  const kpiTbody = document.getElementById('dash-kpi-perf-tbody');
+  const picaTbody = document.getElementById('dash-pica-matrix-tbody');
+  const picaTfoot = document.getElementById('dash-pica-matrix-tfoot');
+  const oppTbody = document.getElementById('pica-opportunity-tbody');
+  if (kpiTbody && typeof showTableLazyLoading === 'function') {
+    showTableLazyLoading(kpiTbody, 'Menarik data analitik KPI Schedule...', 'brand', 5);
+  }
+  if (picaTbody && typeof showTableLazyLoading === 'function') {
+    showTableLazyLoading(picaTbody, 'Menarik data matriks kendala PICA...', 'amber', 5);
+  }
+  if (picaTfoot) picaTfoot.innerHTML = '';
+  if (oppTbody && typeof showTableLazyLoading === 'function') {
+    showTableLazyLoading(oppTbody, 'Menarik data opportunity...', 'brand', 3);
+  }
+}
+window.renderDashboardZeroLoadingState = renderDashboardZeroLoadingState;
+
 function refreshDashboardData() {
   // 1. Ambil nilai filter dari toolbar Dashboard (gunakan nilai yang sudah diterapkan agar tidak menarik data sebelum Terapkan diklik)
   const startInput = document.getElementById('dash-filter-start');
@@ -2878,28 +3142,38 @@ function refreshDashboardData() {
   // Pastikan data riwayat selesai & arsip jadwal HANYA ditarik saat user sudah login, role manajemen/dashboard, dan tab Dashboard sedang aktif dibuka
   window._dashboardLoadedHistRanges = window._dashboardLoadedHistRanges || new Set();
   window._dashboardAttemptedArchiveRanges = window._dashboardAttemptedArchiveRanges || new Set();
+  window._dashHistAttemptedFailed = window._dashHistAttemptedFailed || new Set();
   const dashRole = String(state.currentUser?.role || '').toLowerCase();
   const canFetchDashCloud = Boolean(
     state.supabaseClient &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false) &&
     state.currentUser &&
     state.activeTab === 'dashboard' &&
-    ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(dashRole)
+    isExecutiveDashboardRole(dashRole)
   );
   const histRangeKey = `${startDate}_${endDate}`;
   const isDashHistCovered = (typeof window.isHistoryRangeCovered === 'function')
     ? window.isHistoryRangeCovered(startDate, endDate)
     : window._dashboardLoadedHistRanges.has(histRangeKey);
-  const kpiTbody = document.getElementById('dash-kpi-perf-tbody');
-  const picaTbody = document.getElementById('dash-pica-matrix-tbody');
+  let hasActiveMissingArchive = false;
+  let missingMin = '';
+  let missingMax = '';
+  let missingRangeKey = histRangeKey;
 
-  if (canFetchDashCloud && !isDashHistCovered && !window._dashboardLoadedHistRanges.has(histRangeKey)) {
+  if (canFetchDashCloud && !isDashHistCovered && !window._dashboardLoadedHistRanges.has(histRangeKey) && !window._dashHistAttemptedFailed.has(histRangeKey)) {
     window._dashboardLoadedHistRanges.add(histRangeKey);
-    if (kpiTbody) showTableLazyLoading(kpiTbody, 'Menarik data riwayat KPI periode terpilih...', 'brand', 6);
-    if (picaTbody) showTableLazyLoading(picaTbody, 'Menarik data kendala PICA periode terpilih...', 'amber', 6);
     if (typeof loadJobHistoryFromSupabase === 'function') {
       loadJobHistoryFromSupabase(false, startDate, endDate).catch(() => {
         window._dashboardLoadedHistRanges.delete(histRangeKey);
+        window._dashHistAttemptedFailed.add(histRangeKey);
       }).finally(() => {
+        const okNow = (typeof window.isHistoryRangeCovered === 'function')
+          ? window.isHistoryRangeCovered(startDate, endDate)
+          : !window._lastHistoryFetchFailed;
+        if (!okNow) {
+          window._dashboardLoadedHistRanges.delete(histRangeKey);
+          window._dashHistAttemptedFailed.add(histRangeKey);
+        }
         if (typeof refreshDashboardData === 'function' && state.activeTab === 'dashboard') refreshDashboardData();
       });
     }
@@ -2907,8 +3181,6 @@ function refreshDashboardData() {
 
   // Pastikan data jadwal aktif rentang tanggal dashboard sudah dimuat di RAM cache (tarik HANYA tanggal yang benar-benar belum ada)
   if (canFetchDashCloud && startDate && endDate && typeof fetchArchiveJobsOnDemand === 'function' && window.globalDataCache && window.globalDataCache.loadedDates) {
-    let missingMin = '';
-    let missingMax = '';
     let cur = new Date(startDate);
     const endD = new Date(endDate);
     let dashDayGuard = 0;
@@ -2922,30 +3194,54 @@ function refreshDashboardData() {
       cur.setDate(cur.getDate() + 1);
     }
     const hasMissing = Boolean(missingMin && missingMax);
-    const missingRangeKey = hasMissing ? `${missingMin}_${missingMax}` : histRangeKey;
-    if (hasMissing && !window._dashboardAttemptedArchiveRanges.has(missingRangeKey) && !window.globalDataCache.isFetchingArchive) {
-      // Cegah double-fetch saat startup: jika boot sync Hot-Window (getJobsWithCache) sedang berjalan, tunggu selesai dulu
-      if (window.globalDataCache.isFetchingActiveJobs || window._initialBootJobsPending) {
-        if (kpiTbody) showTableLazyLoading(kpiTbody, 'Menyiapkan analitik KPI Schedule...', 'brand', 6);
-        if (picaTbody) showTableLazyLoading(picaTbody, 'Menghitung matriks kendala PICA...', 'amber', 6);
-        if (window._initialBootJobsPromise && !window._dashWaitingBootSync) {
-          window._dashWaitingBootSync = true;
-          window._initialBootJobsPromise.finally(() => {
-            window._dashWaitingBootSync = false;
+    missingRangeKey = hasMissing ? `${missingMin}_${missingMax}` : histRangeKey;
+    if (hasMissing && !window._dashboardAttemptedArchiveRanges.has(missingRangeKey)) {
+      hasActiveMissingArchive = true;
+      if (!window.globalDataCache.isFetchingArchive) {
+        // Cegah double-fetch saat startup: jika boot sync Hot-Window (getJobsWithCache) sedang berjalan, tunggu selesai dulu
+        if (window.globalDataCache.isFetchingActiveJobs || window._initialBootJobsPending) {
+          if (window._initialBootJobsPromise && !window._dashWaitingBootSync) {
+            window._dashWaitingBootSync = true;
+            window._initialBootJobsPromise.finally(() => {
+              window._dashWaitingBootSync = false;
+              if (state.activeTab === 'dashboard') refreshDashboardData();
+            });
+          }
+        } else {
+          window._dashboardAttemptedArchiveRanges.add(missingRangeKey);
+          fetchArchiveJobsOnDemand(missingMin, missingMax).finally(() => {
             if (state.activeTab === 'dashboard') refreshDashboardData();
           });
         }
-      } else {
-        if (kpiTbody) showTableLazyLoading(kpiTbody, 'Menyiapkan analitik KPI Schedule...', 'brand', 6);
-        if (picaTbody) showTableLazyLoading(picaTbody, 'Menghitung matriks kendala PICA...', 'amber', 6);
-
-        window._dashboardAttemptedArchiveRanges.add(missingRangeKey);
-        fetchArchiveJobsOnDemand(missingMin, missingMax).finally(() => {
-          if (state.activeTab === 'dashboard') refreshDashboardData();
-        });
       }
     }
   }
+
+  // JIKA PROSES MENARIK DATA CLOUD MASIH BERJALAN (Boot Jobs, Boot History, Archive Fetch, atau History periode belum selesai):
+  // Jangan tampilkan angka setengah matang / parsial dari cache localStorage! Tampilkan 0 / Loading dahulu,
+  // lalu otomatis tampilkan angka lengkap begitu seluruh tarikan selesai.
+  if (canFetchDashCloud && (
+    window._initialBootJobsPending ||
+    window._initialBootHistoryPending ||
+    window.globalDataCache?.isFetchingActiveJobs ||
+    window.globalDataCache?.isFetchingArchive ||
+    window._dashWaitingBootSync ||
+    (!isDashHistCovered && !window._dashHistAttemptedFailed.has(histRangeKey)) ||
+    hasActiveMissingArchive
+  )) {
+    // Pastikan saat _initialBootHistoryPromise selesai juga memicu refresh jika belum dipicu
+    if (window._initialBootHistoryPending && window._initialBootHistoryPromise && !window._dashWaitingHistBootSync) {
+      window._dashWaitingHistBootSync = true;
+      window._initialBootHistoryPromise.finally(() => {
+        window._dashWaitingHistBootSync = false;
+        if (state.activeTab === 'dashboard') refreshDashboardData();
+      });
+    }
+    renderDashboardZeroLoadingState('Menarik Data...');
+    return;
+  }
+
+  window._dashboardRenderedInZeroLoading = false;
 
   // Helper untuk menyaring penugasan berdasarkan rentang tanggal, shift, dan cluster
   // Mengacu ke "Kolom Waktu" (tanggal rencana schedule dibuat) untuk job SCH

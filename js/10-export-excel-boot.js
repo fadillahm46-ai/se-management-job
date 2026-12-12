@@ -2117,8 +2117,11 @@ function bootApplication() {
         }
 
         state.currentUser = user;
+        const _bootRole = String(user.role || '').toLowerCase().trim();
+        const _isExecDash = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_bootRole);
         if (typeof ensureSupabaseClient === 'function' && ensureSupabaseClient(false)) {
           window._initialBootJobsPending = true;
+          if (_isExecDash) window._initialBootHistoryPending = true;
         }
         renderAppForUser(user);
         // Jalankan sinkronisasi Supabase & Realtime WebSocket SETELAH sesi user terpulihkan (role sudah akurat & 0 request saat belum login)
@@ -2127,9 +2130,13 @@ function bootApplication() {
             if (typeof startRelaxedBackgroundPolling === 'function') {
               startRelaxedBackgroundPolling();
             }
-          }).catch(() => { window._initialBootJobsPending = false; });
+          }).catch(() => {
+            window._initialBootJobsPending = false;
+            window._initialBootHistoryPending = false;
+          });
         } catch (eSupaBoot) {
           window._initialBootJobsPending = false;
+          window._initialBootHistoryPending = false;
           console.warn('[Boot] initSupabase post-session warning:', eSupaBoot);
         }
       } else {

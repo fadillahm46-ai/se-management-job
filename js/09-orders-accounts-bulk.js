@@ -3496,6 +3496,7 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
       const listLt = resLt?.rows || [];
       const listWt = resWt?.rows || [];
       const fetchFullyOk = (!fetchLt || !resLt?.hadError) && (!fetchWt || !resWt?.hadError);
+      window._lastHistoryFetchFailed = !fetchFullyOk;
       if (!fetchFullyOk) {
         _lastJobHistoryFetchTs = 0; // Izinkan retry setelah cooldown caller jika jaringan sempat putus
       }
@@ -3595,6 +3596,7 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
       return state.jobHistory;
     } catch (e) {
       _lastJobHistoryFetchTs = 0;
+      window._lastHistoryFetchFailed = true;
       console.warn('[loadJobHistoryFromSupabase Error]', e);
       return state.jobHistory;
     } finally {

@@ -18,6 +18,10 @@ function initKpiSchedulePicaCharts() {
   const _chartDashInFlight = Boolean(state._dashChartHistInFlight && state._dashChartHistInFlight.key === chartHistRangeKey && (Date.now() - state._dashChartHistInFlight.ts < 15000));
   const _chartDashRole = String(state.currentUser?.role || '').toLowerCase();
   const _canFetchChartDash = Boolean(state.supabaseClient && state.currentUser && state.activeTab === 'dashboard' && ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_chartDashRole));
+  if (_canFetchChartDash && typeof isDashboardCloudSyncing === 'function' && isDashboardCloudSyncing(startDate, endDate)) {
+    if (typeof renderDashboardZeroLoadingState === 'function') renderDashboardZeroLoadingState('Menarik Data...');
+    return;
+  }
   if (_canFetchChartDash && !isChartHistCovered && !_chartDashOnCooldown && !_chartDashInFlight && typeof loadJobHistoryFromSupabase === 'function') {
     state._dashChartHistInFlight = { key: chartHistRangeKey, ts: Date.now() };
     state._dashChartLastHistFetch = { key: chartHistRangeKey, ts: Date.now() };
@@ -1057,6 +1061,13 @@ function renderDashboardPicaMatrix() {
   const _picaDashInFlight = Boolean(state._dashPicaHistInFlight && state._dashPicaHistInFlight.key === picaMatrixRangeKey && (Date.now() - state._dashPicaHistInFlight.ts < 15000));
   const _picaDashRole = String(state.currentUser?.role || '').toLowerCase();
   const _canFetchPicaDash = Boolean(state.supabaseClient && state.currentUser && state.activeTab === 'dashboard' && ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_picaDashRole));
+  if (_canFetchPicaDash && typeof isDashboardCloudSyncing === 'function' && isDashboardCloudSyncing(startDate, endDate)) {
+    if (typeof showTableLazyLoading === 'function') {
+      showTableLazyLoading(tbody, 'Menarik data matriks kendala PICA...', 'amber', 5);
+    }
+    if (tfoot) tfoot.innerHTML = '';
+    return;
+  }
   if (_canFetchPicaDash && !isPicaMatrixHistCovered && !_picaDashOnCooldown && !_picaDashInFlight && typeof loadJobHistoryFromSupabase === 'function') {
     state._dashPicaHistInFlight = { key: picaMatrixRangeKey, ts: Date.now() };
     state._dashPicaLastHistFetch = { key: picaMatrixRangeKey, ts: Date.now() };
@@ -1521,8 +1532,11 @@ async function handleLoginSubmit(event) {
       if (typeof showToast === 'function') {
         showToast(`Login berhasil! Selamat bertugas, ${user.nama}`, 'success');
       }
+      const _loginRole = String(user.role || '').toLowerCase().trim();
+      const _isExecDashLogin = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_loginRole);
       if (typeof ensureSupabaseClient === 'function' && ensureSupabaseClient(false)) {
         window._initialBootJobsPending = true;
+        if (_isExecDashLogin) window._initialBootHistoryPending = true;
       }
       try {
         renderAppForUser(user);
@@ -1536,12 +1550,17 @@ async function handleLoginSubmit(event) {
             if (typeof startRelaxedBackgroundPolling === 'function') {
               startRelaxedBackgroundPolling();
             }
-          }).catch(() => { window._initialBootJobsPending = false; });
+          }).catch(() => {
+            window._initialBootJobsPending = false;
+            window._initialBootHistoryPending = false;
+          });
         } else {
           window._initialBootJobsPending = false;
+          window._initialBootHistoryPending = false;
         }
       } catch (supaLoginErr) {
         window._initialBootJobsPending = false;
+        window._initialBootHistoryPending = false;
         console.warn('[Login] initSupabase warning:', supaLoginErr);
       }
     } else {
@@ -1581,6 +1600,8 @@ function renderAppForUser(user) {
   window._tabLastRenderedVersion = {};
   window._acSyncedThisSession = false;
   window._acNeedsFingerprintVerify = true;
+  window._dashboardRenderedInZeroLoading = false;
+  window._mpDashboardRenderedInZeroLoading = false;
   markTabsDirty('all');
 
   // KONTROL AKSES EXCEL: Hanya Admin dan Base Control yang boleh melihat & mengunduh Excel
@@ -2728,6 +2749,8 @@ function handleLogout() {
   window._tabLastRenderedVersion = {};
   window._acSyncedThisSession = false;
   window._acNeedsFingerprintVerify = false;
+  window._dashboardRenderedInZeroLoading = false;
+  window._mpDashboardRenderedInZeroLoading = false;
   window._mpScheduleInfoShownForSessionKey = null;
   safeStorage.removeItem('SE_SESSION_USER');
   if (typeof teardownSupabaseSession === 'function') {
@@ -3634,8 +3657,11 @@ function hasTabDomContent(tabKey) {
     return true;
   };
   if (tabKey === 'dashboard') {
-    const isAdminOrBc = (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol');
-    return isAdminOrBc ? checkNonEmpty('dash-kpi-perf-tbody') : Boolean(window._tabLastRenderedVersion['dashboard']);
+    if (window._dashboardRenderedInZeroLoading || window._mpDashboardRenderedInZeroLoading) return false;
+    const isExecDash = (typeof isExecutiveDashboardRole === 'function')
+      ? isExecutiveDashboardRole(state.currentUser?.role)
+      : ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(String(state.currentUser?.role || '').toLowerCase());
+    return isExecDash ? checkNonEmpty('dash-kpi-perf-tbody') : Boolean(window._tabLastRenderedVersion['dashboard']);
   }
   if (tabKey === 'lt-schedule') return checkNonEmpty('lt-schedule-table-container');
   if (tabKey === 'wt-schedule') return checkNonEmpty('wt-schedule-table-container');
@@ -4086,7 +4112,10 @@ function navigateTab(tabKey) {
     _pendingNavRenderTimer = null;
     if (state.activeTab !== tabKey) return;
     if (tabKey === 'dashboard') {
-      if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol') {
+      const isExecDash = (typeof isExecutiveDashboardRole === 'function')
+        ? isExecutiveDashboardRole(state.currentUser?.role)
+        : ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(String(state.currentUser?.role || '').toLowerCase());
+      if (isExecDash) {
         refreshDashboardData();
       } else {
         renderManpowerDashboard();
@@ -4142,7 +4171,10 @@ function navigateTab(tabKey) {
       if (typeof populateOrderUnitsDatalist === 'function') populateOrderUnitsDatalist();
       if (typeof initOrderSubtabView === 'function') initOrderSubtabView();
     }
-    markTabRendered(tabKey);
+    const isStillZeroLoading = (tabKey === 'dashboard') && (window._dashboardRenderedInZeroLoading || window._mpDashboardRenderedInZeroLoading);
+    if (!isStillZeroLoading) {
+      markTabRendered(tabKey);
+    }
     triggerTabBackgroundSync();
 
     // Inisialisasi tombol silang pencarian HANYA 1x pada pane tab aktif (bukan scan seluruh document setiap pindah menu)
@@ -4879,10 +4911,12 @@ const FILTER_GROUPS_CONFIG = {
     apply() {
       _normalizeDatePairInputs('dash-filter-start', 'dash-filter-end');
       captureAppliedFilterSnapshot('dashboard');
+      if (window._dashHistAttemptedFailed) window._dashHistAttemptedFailed.clear();
       if (typeof refreshDashboardData === 'function') refreshDashboardData();
-      if (typeof renderArmadaJobChart === 'function') renderArmadaJobChart();
+      if (typeof renderArmadaJobChart === 'function' && !window._dashboardRenderedInZeroLoading) renderArmadaJobChart();
     },
     reset() {
+      if (window._dashHistAttemptedFailed) window._dashHistAttemptedFailed.clear();
       if (typeof setMiningWeekFilter === 'function') setMiningWeekFilter();
       captureAppliedFilterSnapshot('dashboard');
     },
