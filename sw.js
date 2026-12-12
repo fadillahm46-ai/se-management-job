@@ -1,7 +1,8 @@
-const CACHE_NAME = 'se-mine-ops-v213';
+const CACHE_NAME = 'se-mine-ops-v214';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
+  './css/tailwind.min.css',
   './css/base.css',
   './css/sidebar-darkmode.css',
   './js/01-config-state-cache.js',

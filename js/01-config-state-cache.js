@@ -784,7 +784,7 @@ function syncGlobalCacheToState() {
   }
 
   // syncGlobalCacheToState adalah proyeksi memori (RAM) murni, tidak memicu penulisan storage
-  if (typeof markTabsDirty === 'function') markTabsDirty('all');
+  if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
 }
 window.syncGlobalCacheToState = syncGlobalCacheToState;
 

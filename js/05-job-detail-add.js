@@ -2827,20 +2827,29 @@ function handleAddJobPersonnelKeyDown(e, type) {
 window.handleAddJobPersonnelKeyDown = handleAddJobPersonnelKeyDown;
 
 document.addEventListener('click', function (e) {
-  const wrapper = document.getElementById('add-job-armada-wrapper');
-  if (wrapper && !wrapper.contains(e.target)) {
-    closeAddJobArmadaDropdown();
+  const addModal = document.getElementById('modal-add-job');
+  if (!addModal || addModal.classList.contains('hidden')) return;
+
+  const armadaMenu = document.getElementById('add-job-armada-dropdown-menu');
+  if (armadaMenu && !armadaMenu.classList.contains('hidden')) {
+    const wrapper = document.getElementById('add-job-armada-wrapper');
+    if (wrapper && !wrapper.contains(e.target)) {
+      closeAddJobArmadaDropdown();
+    }
   }
   ['opt', 'mp1', 'mp2'].forEach(t => {
-    const wrap = document.getElementById(`add-job-${t}-wrapper`);
-    if (wrap && !wrap.contains(e.target)) {
-      closeAddJobPersonnelDropdown(t);
+    const pMenu = document.getElementById(`add-job-${t}-dropdown-menu`);
+    if (pMenu && !pMenu.classList.contains('hidden')) {
+      const wrap = document.getElementById(`add-job-${t}-wrapper`);
+      if (wrap && !wrap.contains(e.target)) {
+        closeAddJobPersonnelDropdown(t);
+      }
     }
   });
-  const unitContainer = document.getElementById('add-job-unit-dropdown-container');
-  if (unitContainer && !unitContainer.contains(e.target)) {
-    const unitMenu = document.getElementById('add-job-unit-menu');
-    if (unitMenu && !unitMenu.classList.contains('hidden')) {
+  const unitMenu = document.getElementById('add-job-unit-menu');
+  if (unitMenu && !unitMenu.classList.contains('hidden')) {
+    const unitContainer = document.getElementById('add-job-unit-dropdown-container');
+    if (unitContainer && !unitContainer.contains(e.target)) {
       unitMenu.classList.add('hidden');
       const arrow = document.getElementById('add-job-unit-arrow');
       if (arrow) arrow.classList.remove('rotate-180');

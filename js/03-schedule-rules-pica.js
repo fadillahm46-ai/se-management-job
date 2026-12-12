@@ -1317,6 +1317,7 @@ async function lockJobHistorySnapshot(job, finalStatus, reason = '') {
   } else {
     state.jobHistory.unshift(snapshotRecord);
   }
+  if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
   if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
 
   // Bersihkan job dari antrean lokal (baik unscheduled maupun scheduled)
@@ -2013,6 +2014,106 @@ function isDummyPersonnelName(val) {
 }
 window.isDummyPersonnelName = isDummyPersonnelName;
 
+let _masterRosterIdxCache = null;
+function invalidateMasterRosterIndex() {
+  window._masterRosterMutationSeq = (window._masterRosterMutationSeq || 0) + 1;
+  _masterRosterIdxCache = null;
+}
+window.invalidateMasterRosterIndex = invalidateMasterRosterIndex;
+
+function _buildMasterRosterRowSig(r) {
+  if (!r) return '';
+  return `${r.nama || ''}|${r.jenis || ''}|${r.unit || ''}|${r.unitEfektif || ''}|${r.unit_efektif || ''}|${r.tanggal || ''}|${r.shift || ''}|${r.kodeShift || ''}|${r.kode_shift || ''}`;
+}
+
+function getMasterRosterIndex(roster) {
+  const len = roster.length;
+  const seq = window._masterRosterMutationSeq || 0;
+  const firstSig = len > 0 ? _buildMasterRosterRowSig(roster[0]) : '';
+  const midSig = len > 0 ? _buildMasterRosterRowSig(roster[len >> 1]) : '';
+  const lastSig = len > 0 ? _buildMasterRosterRowSig(roster[len - 1]) : '';
+
+  if (
+    _masterRosterIdxCache &&
+    _masterRosterIdxCache.ref === roster &&
+    _masterRosterIdxCache.len === len &&
+    _masterRosterIdxCache.seq === seq &&
+    _masterRosterIdxCache.firstSig === firstSig &&
+    _masterRosterIdxCache.midSig === midSig &&
+    _masterRosterIdxCache.lastSig === lastSig
+  ) {
+    return _masterRosterIdxCache;
+  }
+
+  const byJenisUnit = new Map();
+  const byJenisUnitDate = new Map();
+  const hasNormDateFn = (typeof normalizeDateStr === 'function');
+
+  for (let i = 0; i < len; i++) {
+    const r = roster[i];
+    if (!r) continue;
+    const rJenis = String(r.jenis || '').trim();
+    if (rJenis !== 'OM' && rJenis !== 'WM' && rJenis !== 'OPT') continue;
+
+    const k = String(r.kodeShift || r.kode_shift || '').trim().toUpperCase();
+    if (k === 'OOFF' || k === 'CCUTI' || k === 'OFF' || k === 'CUTI' || k.includes('OFF') || k.includes('CUTI')) continue;
+
+    const uNorm1 = r.unit ? String(r.unit).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    const uNorm2 = r.unitEfektif ? String(r.unitEfektif).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    const uNorm3 = r.unit_efektif ? String(r.unit_efektif).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    const unitKeys = [];
+    if (uNorm1) unitKeys.push(uNorm1);
+    if (uNorm2 && uNorm2 !== uNorm1) unitKeys.push(uNorm2);
+    if (uNorm3 && uNorm3 !== uNorm1 && uNorm3 !== uNorm2) unitKeys.push(uNorm3);
+    if (unitKeys.length === 0) continue;
+
+    const rawDt = r.tanggal ? String(r.tanggal) : '';
+    const normDt = (rawDt && hasNormDateFn) ? normalizeDateStr(rawDt) : rawDt;
+
+    for (let j = 0; j < unitKeys.length; j++) {
+      const juKey = `${rJenis}|${unitKeys[j]}`;
+      let list = byJenisUnit.get(juKey);
+      if (!list) {
+        list = [];
+        byJenisUnit.set(juKey, list);
+      }
+      list.push(r);
+
+      if (rawDt) {
+        const judKey1 = `${juKey}|${rawDt}`;
+        let dList1 = byJenisUnitDate.get(judKey1);
+        if (!dList1) {
+          dList1 = [];
+          byJenisUnitDate.set(judKey1, dList1);
+        }
+        dList1.push(r);
+      }
+      if (normDt && normDt !== rawDt) {
+        const judKey2 = `${juKey}|${normDt}`;
+        let dList2 = byJenisUnitDate.get(judKey2);
+        if (!dList2) {
+          dList2 = [];
+          byJenisUnitDate.set(judKey2, dList2);
+        }
+        dList2.push(r);
+      }
+    }
+  }
+
+  _masterRosterIdxCache = {
+    ref: roster,
+    len,
+    seq,
+    firstSig,
+    midSig,
+    lastSig,
+    byJenisUnit,
+    byJenisUnitDate,
+    resultCache: new Map()
+  };
+  return _masterRosterIdxCache;
+}
+
 function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, tanggal = '') {
   const cleanArmada = (armadaUnit || '').replace(/\s*\(.*?\)/g, '').trim().toUpperCase();
   if (!cleanArmada || cleanArmada === '-' || cleanArmada.startsWith('--')) {
@@ -2033,6 +2134,14 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
   const normTargetDate = (typeof normalizeDateStr === 'function' && targetDate) ? normalizeDateStr(targetDate) : targetDate;
   const cleanArmadaNorm = cleanArmada.replace(/[^A-Z0-9]/g, '');
 
+  const roster = state.masterRoster || [];
+  const rosterIdx = getMasterRosterIndex(roster);
+  const memoKey = `${cleanArmadaNorm}|${targetShift}|${targetDate}|${calendarToday}|${effectiveToday}`;
+  const cachedRes = rosterIdx.resultCache.get(memoKey);
+  if (cachedRes) {
+    return { opt: cachedRes.opt, mp1: cachedRes.mp1, mp2: cachedRes.mp2 };
+  }
+
   // Daftar tanggal kandidat pencarian (tanggal target, tanggal kalender saat ini, dan tanggal operasional)
   const candidateDates = [...new Set([targetDate, normTargetDate, calendarToday, effectiveToday].filter(Boolean))];
 
@@ -2040,9 +2149,8 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
   let defaultMp1 = '-';
   let defaultMp2 = '-';
 
-  // Cari dari data Master Roster jika tersedia
+  // Cari dari data Master Roster terindeks O(1)
   try {
-    const roster = state.masterRoster || [];
     const targetJenis = isWt ? 'WM' : 'OM';
 
     const normMatch = (unitVal) => {
@@ -2064,39 +2172,28 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
       return sNum === targetShift;
     };
 
-    const isOffOrCuti = (r) => {
-      const k = String(r.kodeShift || r.kode_shift || '').trim().toUpperCase();
-      return k === 'OOFF' || k === 'CCUTI' || k === 'OFF' || k === 'CUTI' || k.includes('OFF') || k.includes('CUTI');
-    };
-
     // 1. Cari MP1 & MP2 aktif dari Roster yang bertugas pada armada/unit ini
     let matchedMp = [];
+    const mpPrefix = `${targetJenis}|${cleanArmadaNorm}`;
     for (const dt of candidateDates) {
-      const found = roster.filter(r =>
-        (r.jenis === targetJenis || (!isWt && r.jenis === 'OM') || (isWt && r.jenis === 'WM')) &&
-        (r.tanggal === dt || (typeof normalizeDateStr === 'function' && normalizeDateStr(r.tanggal) === dt)) &&
-        shiftMatch(r.shift, r.kodeShift || r.kode_shift) &&
-        (normMatch(r.unit) || normMatch(r.unitEfektif) || normMatch(r.unit_efektif)) &&
-        !isOffOrCuti(r)
-      );
-      if (found.length > 0) {
-        found.forEach(f => {
-          if (!matchedMp.some(m => m.nama === f.nama)) {
-            matchedMp.push(f);
-          }
-        });
+      const bucket = rosterIdx.byJenisUnitDate.get(`${mpPrefix}|${dt}`);
+      if (!bucket || bucket.length === 0) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const r = bucket[i];
+        if (!shiftMatch(r.shift, r.kodeShift || r.kode_shift)) continue;
+        if (!matchedMp.some(m => m.nama === r.nama)) {
+          matchedMp.push(r);
+        }
       }
       if (matchedMp.length >= 2) break;
     }
 
     // Fallback jika belum lengkap di tanggal kandidat: cari tanpa batasan tanggal dengan WAJIB filter targetShift!
     if (matchedMp.length === 0) {
-      matchedMp = roster.filter(r =>
-        (r.jenis === targetJenis || (!isWt && r.jenis === 'OM') || (isWt && r.jenis === 'WM')) &&
-        shiftMatch(r.shift, r.kodeShift || r.kode_shift) &&
-        (normMatch(r.unit) || normMatch(r.unitEfektif) || normMatch(r.unit_efektif)) &&
-        !isOffOrCuti(r)
-      );
+      const allMpBucket = rosterIdx.byJenisUnit.get(mpPrefix);
+      if (allMpBucket && allMpBucket.length > 0) {
+        matchedMp = allMpBucket.filter(r => shiftMatch(r.shift, r.kodeShift || r.kode_shift));
+      }
     }
 
     if (matchedMp.length >= 2) {
@@ -2108,14 +2205,11 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
 
     // 2. Cari OPT dari Roster yang bertugas pada armada/unit ini (unitEfektif atau unit batangan)
     let optCandidates = [];
+    const optPrefix = `OPT|${cleanArmadaNorm}`;
     for (const dt of candidateDates) {
-      const found = roster.filter(r =>
-        r.jenis === 'OPT' &&
-        (r.tanggal === dt || (typeof normalizeDateStr === 'function' && normalizeDateStr(r.tanggal) === dt)) &&
-        shiftMatch(r.shift, r.kodeShift || r.kode_shift) &&
-        !isOffOrCuti(r) &&
-        (normMatch(r.unitEfektif) || normMatch(r.unit_efektif) || normMatch(r.unit))
-      );
+      const bucket = rosterIdx.byJenisUnitDate.get(`${optPrefix}|${dt}`);
+      if (!bucket || bucket.length === 0) continue;
+      const found = bucket.filter(r => shiftMatch(r.shift, r.kodeShift || r.kode_shift));
       if (found.length > 0) {
         optCandidates = found;
         break;
@@ -2124,12 +2218,10 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
 
     // Fallback tahap 3 OPT: WAJIB tetap filter targetShift & hanya OPT dari Roster!
     if (optCandidates.length === 0) {
-      optCandidates = roster.filter(r =>
-        r.jenis === 'OPT' &&
-        shiftMatch(r.shift, r.kodeShift || r.kode_shift) &&
-        (normMatch(r.unitEfektif) || normMatch(r.unit_efektif) || normMatch(r.unit)) &&
-        !isOffOrCuti(r)
-      );
+      const allOptBucket = rosterIdx.byJenisUnit.get(optPrefix);
+      if (allOptBucket && allOptBucket.length > 0) {
+        optCandidates = allOptBucket.filter(r => shiftMatch(r.shift, r.kodeShift || r.kode_shift));
+      }
     }
 
     // Prioritas kandidat OPT: unitEfektif (misal spare aktif pengganti), lalu unit batangan
@@ -2145,11 +2237,14 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
     console.warn('[Roster Lookup Error]', err);
   }
 
-  return {
+  const resObj = {
     opt: defaultOpt,
     mp1: defaultMp1,
     mp2: defaultMp2
   };
+  if (rosterIdx.resultCache.size >= 1500) rosterIdx.resultCache.clear();
+  rosterIdx.resultCache.set(memoKey, resObj);
+  return { opt: resObj.opt, mp1: resObj.mp1, mp2: resObj.mp2 };
 }
 
 function renderArmadaCell(job, isWt = false) {
@@ -2461,8 +2556,8 @@ function getFilteredPicaJobs() {
   // WAJIB DIKECUALIKAN dari pool jadwal aktif agar tidak terbaca sebagai PENDING di Log PICA!
   const isNotClosedInHistory = j => !(typeof isJobAlreadyClosedInHistory === 'function' && isJobAlreadyClosedInHistory(j, state.jobHistory));
   let pool = [
-    ...(state.lubetruckState?.jobs || []).filter(j => isNotClosedInHistory(j) && isPicaEligible(j)),
-    ...(state.watertruckState?.jobs || []).filter(j => isNotClosedInHistory(j) && isPicaEligible(j))
+    ...(state.lubetruckState?.jobs || []).filter(j => isPicaEligible(j) && isNotClosedInHistory(j)),
+    ...(state.watertruckState?.jobs || []).filter(j => isPicaEligible(j) && isNotClosedInHistory(j))
   ];
 
   if (Array.isArray(state.jobHistory) && state.jobHistory.length > 0) {
@@ -2501,7 +2596,7 @@ function getFilteredPicaJobs() {
           status_final: h.status_final || (typeof rawStatus === 'string' ? rawStatus.toUpperCase() : 'ACH'),
           keterangan: h.keterangan || h.non_ach_reason,
           alasanNonAch: h.non_ach_reason || h.keterangan,
-          fotos: (Array.isArray(h.fotos) && h.fotos.length > 0) ? h.fotos : (JSON.parse(safeStorage.getItem('SE_JOB_FOTOS_' + targetHid) || '[]'))
+          fotos: Array.isArray(h.fotos) ? h.fotos : []
         });
         existingIds.add(targetHid);
       }
@@ -2845,7 +2940,17 @@ function renderPicaTable() {
     checkAllEl.checked = pagedList.length > 0 && pagedList.every(j => state.selectedPicaJobIds && state.selectedPicaJobIds.has(String(j.id)));
   }
 
+  const picaFrag = document.createDocumentFragment();
   pagedList.forEach(job => {
+    if ((!Array.isArray(job.fotos) || job.fotos.length === 0) && (job.job_id || job.id)) {
+      try {
+        const storedFotosRaw = safeStorage.getItem('SE_JOB_FOTOS_' + (job.job_id || job.id));
+        if (storedFotosRaw) {
+          const parsedFotos = JSON.parse(storedFotosRaw);
+          if (Array.isArray(parsedFotos) && parsedFotos.length > 0) job.fotos = parsedFotos;
+        }
+      } catch (ePicaFotos) { }
+    }
     const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
     const planDateDisplay = (typeof formatDisplayDate === 'function') ? formatDisplayDate(job.tanggal || '2026-10-27') : (job.tanggal || '-');
     const waktuKendala = (job.jamStart && job.jamEnd) ? `${job.jamStart} s/d ${job.jamEnd}` : (job.waktu || job.jamStart || '-');
@@ -2984,8 +3089,9 @@ function renderPicaTable() {
         ${renderPicaActionCell(job)}
       </td>
     `;
-    tbody.appendChild(tr);
+    picaFrag.appendChild(tr);
   });
+  tbody.appendChild(picaFrag);
 
   // Perbarui label status footer dan render tombol navigasi pagination PICA
   const footerCount = document.getElementById('pica-footer-count');
@@ -3502,11 +3608,20 @@ function switchLtCategory(cat) {
     }
   });
   if (typeof syncAcSchUploadButtonVisibility === 'function') syncAcSchUploadButtonVisibility();
-  const ltCont = document.getElementById('lt-schedule-table-container');
-  if (ltCont && typeof showTableLazyLoading === 'function') {
-    showTableLazyLoading(ltCont, `Memuat antrean jadwal (${cat})...`, 'emerald', 8);
+  if (window._pendingLtCatSwitchRaf) {
+    cancelAnimationFrame(window._pendingLtCatSwitchRaf);
+    window._pendingLtCatSwitchRaf = null;
   }
-  setTimeout(renderLtScheduleTable, 50);
+  if (typeof requestAnimationFrame === 'function') {
+    window._pendingLtCatSwitchRaf = requestAnimationFrame(() => {
+      window._pendingLtCatSwitchRaf = requestAnimationFrame(() => {
+        window._pendingLtCatSwitchRaf = null;
+        if (state.activeTab === 'lt-schedule') renderLtScheduleTable();
+      });
+    });
+  } else {
+    renderLtScheduleTable();
+  }
 }
 
 /**

@@ -817,13 +817,18 @@ window.handleDirectArmadaKeydown = handleDirectArmadaKeydown;
 // Listener click outside untuk menutup popup pencarian armada
 if (!window._directArmadaListenerAttached) {
   document.addEventListener('click', (e) => {
-    const unitContainer = document.getElementById('container-direct-kode-unit');
-    if (unitContainer && !unitContainer.contains(e.target)) {
-      if (typeof closeDirectKodeUnitDropdown === 'function') closeDirectKodeUnitDropdown();
+    const unitDd = document.getElementById('dropdown-direct-kode-unit');
+    if (unitDd && !unitDd.classList.contains('hidden')) {
+      const unitContainer = document.getElementById('container-direct-kode-unit');
+      if (unitContainer && !unitContainer.contains(e.target)) {
+        if (typeof closeDirectKodeUnitDropdown === 'function') closeDirectKodeUnitDropdown();
+      }
     }
   });
 
   document.addEventListener('click', (e) => {
+    const armadaDd = document.getElementById('dropdown-direct-armada');
+    if (!armadaDd || armadaDd.classList.contains('hidden')) return;
     const container = document.getElementById('container-direct-armada');
     if (container && !container.contains(e.target)) {
       closeDirectArmadaDropdown();
@@ -1467,6 +1472,7 @@ async function handleDirectCompletionSubmit(event) {
     } else {
       if (!state.jobHistory) state.jobHistory = [];
       state.jobHistory.unshift(directJob);
+      if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
     }
 
     // Khusus status SERVICE pada LT: perbarui rekapan Air Cleaner (BD Clean Air Cleaner TIDAK masuk Monitoring Air Cleaner sesuai aturan pengguna)
@@ -3214,6 +3220,94 @@ function extractRoundFromJob(job) {
 }
 window.extractRoundFromJob = extractRoundFromJob;
 
+const _closedHistoryIdxSlots = { normal: null, withNonAch: null };
+function invalidateClosedHistoryIndex() {
+  window._jobHistoryMutationSeq = (window._jobHistoryMutationSeq || 0) + 1;
+  _closedHistoryIdxSlots.normal = null;
+  _closedHistoryIdxSlots.withNonAch = null;
+}
+window.invalidateClosedHistoryIndex = invalidateClosedHistoryIndex;
+
+function _buildClosedHistoryRowSig(h) {
+  if (!h) return '';
+  return `${h.id || ''}|${h.job_id || ''}|${h.status_final || ''}|${h.status || ''}|${h.is_achieved ? 1 : 0}`;
+}
+
+function getClosedHistoryIndex(historyList, includeNonAch) {
+  const len = historyList.length;
+  const seq = window._jobHistoryMutationSeq || 0;
+  const firstSig = _buildClosedHistoryRowSig(historyList[0]);
+  const midSig = _buildClosedHistoryRowSig(historyList[len >> 1]);
+  const lastSig = _buildClosedHistoryRowSig(historyList[len - 1]);
+  const slotKey = includeNonAch ? 'withNonAch' : 'normal';
+  const cached = _closedHistoryIdxSlots[slotKey];
+
+  if (
+    cached &&
+    cached.ref === historyList &&
+    cached.len === len &&
+    cached.seq === seq &&
+    cached.firstSig === firstSig &&
+    cached.midSig === midSig &&
+    cached.lastSig === lastSig
+  ) {
+    return cached.keys;
+  }
+
+  const keys = new Set();
+  const timeSuffixRe = /^(.+)-([01]\d|2[0-3])[0-5]\d$/;
+  const hasIsWtFn = (typeof isJobWaterTruck === 'function');
+  const hasShiftFn = (typeof extractShiftFromJob === 'function');
+  const hasRoundFn = (typeof getJobWashingRound === 'function');
+  const hasStripFn = (typeof stripHistoryTimeSuffix === 'function');
+
+  for (let i = 0; i < len; i++) {
+    const h = historyList[i];
+    if (!h) continue;
+    const hFinal = String(h.status_final || h.status || '').toUpperCase().trim();
+    const isClosedStatus = ['ACHIEVED', 'ACH', 'DONE', 'SERVICE', 'BREAKDOWN', 'BD', 'WASHING REQUEST', 'WASHING', 'WASH', 'PARKIR'].includes(hFinal)
+      || (includeNonAch && ['NON_ACH', 'NON-ACH', 'CANCEL', 'CANCELLED'].includes(hFinal))
+      || Boolean(h.is_achieved);
+    if (!isClosedStatus) continue;
+
+    const hId = String(h.id || '').trim();
+    const hJobId = String(h.job_id || '').trim();
+    const hRefId = hJobId || hId;
+    const hIsWt = hasIsWtFn
+      ? isJobWaterTruck(h)
+      : (/^(WT-|PWT-|UNS-WT|WTJ)/i.test(hRefId) || (!/^(LT-|PLT-|UNS-LT|LTJ)/i.test(hRefId) && String(h.job_type || '').toLowerCase() === 'water'));
+    const hShift = hasShiftFn ? extractShiftFromJob(h) : (parseInt(h.shift_rencana || h.shift, 10) || 1);
+    const hRound = hIsWt ? (hasRoundFn ? getJobWashingRound(h) : extractRoundFromJob(h)) : 1;
+    const prefix = `${hIsWt ? 'WT' : 'LT'}|${hShift}|${hRound}|`;
+    const hBaseId = hasStripFn ? stripHistoryTimeSuffix(hRefId) : hRefId;
+
+    if (hId) {
+      keys.add(prefix + hId);
+      const m1 = hId.match(timeSuffixRe);
+      if (m1) keys.add(prefix + m1[1]);
+    }
+    if (hJobId) {
+      keys.add(prefix + hJobId);
+      const m2 = hJobId.match(timeSuffixRe);
+      if (m2) keys.add(prefix + m2[1]);
+    }
+    if (hBaseId) {
+      keys.add(prefix + hBaseId);
+    }
+  }
+
+  _closedHistoryIdxSlots[slotKey] = {
+    ref: historyList,
+    len,
+    seq,
+    firstSig,
+    midSig,
+    lastSig,
+    keys
+  };
+  return keys;
+}
+
 function isJobAlreadyClosedInHistory(job, historyList = state.jobHistory, options = {}) {
   if (!job || !Array.isArray(historyList) || historyList.length === 0) return false;
   const rawId = String(job.id || job.job_id || job.noId || job.no_id || '').trim();
@@ -3226,6 +3320,15 @@ function isJobAlreadyClosedInHistory(job, historyList = state.jobHistory, option
     : (/^(WT-|PWT-|UNS-WT|WTJ)/i.test(rawId) || (!/^(LT-|PLT-|UNS-LT|LTJ)/i.test(rawId) && (job.targetType === 'WT' || ['coal', 'rom', 'non_coal', 'noncoal'].includes(String(job.cat || '').toLowerCase()))));
   const jShift = (typeof extractShiftFromJob === 'function') ? extractShiftFromJob(job) : (parseInt(job.shift || job.shift_rencana, 10) || 1);
   const jRound = isWt ? ((typeof getJobWashingRound === 'function') ? getJobWashingRound(job) : extractRoundFromJob(job)) : 1;
+
+  // Fast O(1) indexed lookup untuk array history standar
+  if (historyList.length > 5) {
+    const idxSet = getClosedHistoryIndex(historyList, includeNonAch);
+    const prefix = `${isWt ? 'WT' : 'LT'}|${jShift}|${jRound}|`;
+    if (idxSet.has(prefix + rawId)) return true;
+    if (baseId && baseId !== rawId && idxSet.has(prefix + baseId)) return true;
+    return false;
+  }
 
   return historyList.some(h => {
     if (!h) return false;

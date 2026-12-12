@@ -63,8 +63,8 @@
   <!-- Shared Role Router & Access Guard (6 Role Support) -->
   <!-- [Audit] shared.js dihapus: file tidak ada di proyek (sebelumnya 404 / HTML-sebagai-JS) -->
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS Static Pre-compiled (Pengganti Play CDN Runtime agar bebas MutationObserver & kompilasi JIT saat klik menu) -->
+  <link rel="stylesheet" href="./css/tailwind.min.css">
   <script>
 
     // DEFINISI GLOBAL MODAL LUPA PASSWORD & REGISTER (LANGSUNG AKTIF)
@@ -183,30 +183,6 @@
     window.closeForgotPasswordModal = function () { switchAuthPanel('login'); };
     window.openRegisterModal = function () { switchAuthPanel('register'); };
     window.closeRegisterModal = function () { switchAuthPanel('login'); };
-
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              50: '#F0FDF4',
-              100: '#DCFCE7',
-              200: '#A7F3D0', // Light Mint Green PRD
-              300: '#6EE7B7',
-              400: '#34D399',
-              500: '#10B981',
-              600: '#059669',
-              700: '#047857', // Text Hijau Tua
-              800: '#065F46',
-              900: '#064E3B'
-            }
-          }
-        }
-      }
-    }
   </script>
 
   <!-- External Libraries: Chart.js, SheetJS, and Supabase JS -->

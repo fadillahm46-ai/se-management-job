@@ -5,7 +5,7 @@ let realtimeChannel = null;
 let uiRefreshDebounceTimer = null;
 
 function debouncedRefreshUI() {
-  if (typeof markTabsDirty === 'function') markTabsDirty('all');
+  if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
   if (uiRefreshDebounceTimer) clearTimeout(uiRefreshDebounceTimer);
   uiRefreshDebounceTimer = setTimeout(() => {
     refreshActiveTable();
@@ -2799,7 +2799,7 @@ function setupSupabaseRealtimeListener() {
   // Handler Realtime Sinkronisasi Riwayat Baru / Selesai dari Rekan Kerja
   function handleRealtimeHistoryMutated(payload) {
     if (!payload) return;
-    if (typeof markTabsDirty === 'function') markTabsDirty('all');
+    if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
     console.log('[Realtime Postgres History]', payload.table, payload.eventType);
     if (payload.eventType === 'DELETE') {
       const delHistId = String(payload.old?.job_id || payload.old?.id || '');
@@ -2807,6 +2807,7 @@ function setupSupabaseRealtimeListener() {
         const removedItem = state.jobHistory.find(h => String(h.job_id || h.id) === delHistId);
         const removedCat = String(removedItem?.cat || payload.old?.cat || '').toLowerCase();
         state.jobHistory = state.jobHistory.filter(h => String(h.job_id || h.id) !== delHistId);
+        if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
         if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
         if (state.activeTab === 'completed' && typeof renderCompletedTable === 'function') {
           renderCompletedTable();
@@ -2873,6 +2874,7 @@ function setupSupabaseRealtimeListener() {
       } else {
         state.jobHistory.unshift(newHist);
       }
+      if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
       if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
 
       // SINKRONISASI INSTAN: Hapus HANYA jadwal dengan ID yang PERSIS SAMA dari tampilan aktif di HP rekan lain!

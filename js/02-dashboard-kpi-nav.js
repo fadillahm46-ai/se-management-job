@@ -1339,11 +1339,12 @@ function updateLiveClocks() {
   const info = getCurrentShiftAndWeekInfo(now);
   state.currentShift = info.shiftNumber;
 
-  if (shiftEl) shiftEl.textContent = info.shiftLabel;
-  if (weekEl) weekEl.textContent = info.weekString;
+  if (shiftEl && shiftEl.textContent !== info.shiftLabel) shiftEl.textContent = info.shiftLabel;
+  if (weekEl && weekEl.textContent !== info.weekString) weekEl.textContent = info.weekString;
   const dashWeekBadge = document.getElementById('dash-mining-week-badge');
-  if (dashWeekBadge) {
-    dashWeekBadge.textContent = `${info.weekString} (Sun - Sat)`;
+  const desiredWeekBadge = `${info.weekString} (Sun - Sat)`;
+  if (dashWeekBadge && dashWeekBadge.textContent !== desiredWeekBadge) {
+    dashWeekBadge.textContent = desiredWeekBadge;
   }
 
   if (clockEl) {
@@ -1354,7 +1355,10 @@ function updateLiveClocks() {
     const hours = String(now.getHours()).padStart(2, '0');
     const minutes = String(now.getMinutes()).padStart(2, '0');
     const seconds = String(now.getSeconds()).padStart(2, '0');
-    clockEl.textContent = `${day} ${month} ${year} • ${hours}:${minutes}:${seconds} WITA`;
+    const desiredClock = `${day} ${month} ${year} • ${hours}:${minutes}:${seconds} WITA`;
+    if (clockEl.textContent !== desiredClock) {
+      clockEl.textContent = desiredClock;
+    }
   }
 
   // Deteksi pergantian shift operasional otomatis (05:00 DWS & 17:00 NWS)
@@ -2187,6 +2191,28 @@ function renderAppForUser(user) {
   }
 }
 
+let _masterUnitTypeIdxCache = null;
+function getMasterUnitTypeIndex(units) {
+  const len = units.length;
+  const firstU = len > 0 && units[0] ? `${units[0].lambung || units[0].no_lambung || ''}|${units[0].type || units[0].type_model || ''}` : '';
+  const lastU = len > 0 && units[len - 1] ? `${units[len - 1].lambung || units[len - 1].no_lambung || ''}|${units[len - 1].type || units[len - 1].type_model || ''}` : '';
+  if (_masterUnitTypeIdxCache && _masterUnitTypeIdxCache.ref === units && _masterUnitTypeIdxCache.len === len && _masterUnitTypeIdxCache.firstU === firstU && _masterUnitTypeIdxCache.lastU === lastU) {
+    return _masterUnitTypeIdxCache.map;
+  }
+  const map = new Map();
+  for (let i = 0; i < len; i++) {
+    const item = units[i];
+    if (!item) continue;
+    const l = (item.lambung || item.no_lambung || '').trim().toUpperCase();
+    if (!l || map.has(l)) continue;
+    const mType = (item.type || item.type_model || '').trim();
+    const resolved = (mType && !['EXCAVATOR', 'BULLDOZER', 'UNIT'].includes(mType.toUpperCase())) ? mType : null;
+    map.set(l, resolved);
+  }
+  _masterUnitTypeIdxCache = { ref: units, len, firstU, lastU, map };
+  return map;
+}
+
 function getUnitTypeFromMaster(lambung, defaultType = 'Unit') {
   const cleanDefault = (defaultType && typeof defaultType === 'string') ? defaultType.trim() : '';
   const isGenericDefault = !cleanDefault || ['UNIT', 'EXCAVATOR', 'BULLDOZER', '-', 'UNDEFINED', 'NULL'].includes(cleanDefault.toUpperCase());
@@ -2197,19 +2223,11 @@ function getUnitTypeFromMaster(lambung, defaultType = 'Unit') {
 
   const clean = lambung.trim().toUpperCase();
 
-  // 1. Prioritas Utama: Ambil langsung dari Data Master (state.masterUnits)
+  // 1. Prioritas Utama: Ambil langsung dari Data Master (state.masterUnits) via indeks O(1)
   if (Array.isArray(state.masterUnits) && state.masterUnits.length > 0) {
-    const u = state.masterUnits.find(item => {
-      if (!item) return false;
-      const l = (item.lambung || item.no_lambung || '').trim().toUpperCase();
-      return l === clean;
-    });
-    if (u) {
-      const mType = (u.type || u.type_model || '').trim();
-      if (mType && !['EXCAVATOR', 'BULLDOZER', 'UNIT'].includes(mType.toUpperCase())) {
-        return mType;
-      }
-    }
+    const typeMap = getMasterUnitTypeIndex(state.masterUnits);
+    const mType = typeMap.get(clean);
+    if (mType) return mType;
   }
 
   // 2. Prioritas Kedua: Gunakan defaultType jika defaultType sudah merupakan tipe model spesifik
@@ -3616,6 +3634,17 @@ let _lastActiveTabPane = null;
 // FAST TAB-SWITCHING DIRTY-STATE CACHE (INSTANT SWITCH 0ms BILA DATA SAMA)
 // Menghindari destroy/rebuild DOM & Chart.js berulang saat bolak-balik menu
 // =========================================================================
+window.SCHEDULE_REALTIME_TABS = window.SCHEDULE_REALTIME_TABS || [
+  'dashboard',
+  'lt-schedule',
+  'wt-schedule',
+  'lt-unschedule',
+  'wt-unschedule',
+  'job-requests',
+  'completed',
+  'pica',
+  'wash-checklist-monitor'
+];
 window._tabDataVersions = window._tabDataVersions || { _all: 1 };
 window._tabLastRenderedVersion = window._tabLastRenderedVersion || {};
 
@@ -4185,9 +4214,15 @@ function navigateTab(tabKey) {
     } catch (eNavClear) { }
   };
 
-  // Jadwalkan render mulus di frame berikutnya (~16ms, tanpa delay buatan 70ms) agar animasi klik & perpindahan pane langsung ter-paint dulu
+  // Jadwalkan render mulus dengan double-rAF agar browser menyelesaikan paint perpindahan tab & highlight menu dulu (0ms tap feel)
   if (typeof requestAnimationFrame === 'function') {
-    _pendingNavRenderRaf = requestAnimationFrame(runTabSubRenderer);
+    _pendingNavRenderRaf = requestAnimationFrame(() => {
+      if (state.activeTab !== tabKey) {
+        _pendingNavRenderRaf = null;
+        return;
+      }
+      _pendingNavRenderRaf = requestAnimationFrame(runTabSubRenderer);
+    });
   } else {
     _pendingNavRenderTimer = setTimeout(runTabSubRenderer, 16);
   }
@@ -5382,11 +5417,27 @@ function markFilterPending(groupKey) {
 }
 window.markFilterPending = markFilterPending;
 
+const FILTER_GROUP_TO_TAB_MAP = {
+  'dashboard': 'dashboard',
+  'completed': 'completed',
+  'pica': 'pica',
+  'lt-schedule': 'lt-schedule',
+  'wt-schedule': 'wt-schedule',
+  'wash-monitor': 'wash-checklist-monitor',
+  'wash-data': 'wash-checklist-monitor',
+  'aircleaner': 'air-cleaner-monitor',
+  'job-requests': 'job-requests',
+  'master-roster': 'master-data',
+  'master-units': 'master-data',
+  'master-accounts': 'master-data',
+  'master-armada': 'master-data'
+};
+
 function applyFilterGroup(groupKey) {
   const cfg = FILTER_GROUPS_CONFIG[groupKey];
   if (!cfg) return;
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
-  if (typeof markTabsDirty === 'function') markTabsDirty('all');
+  if (typeof markTabsDirty === 'function') markTabsDirty(FILTER_GROUP_TO_TAB_MAP[groupKey] || 'all');
   window._pendingFilterGroups.delete(groupKey);
   if (typeof cfg.apply === 'function') {
     cfg.apply();
@@ -5399,7 +5450,7 @@ function resetFilterGroup(groupKey) {
   const cfg = FILTER_GROUPS_CONFIG[groupKey];
   if (!cfg) return;
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
-  if (typeof markTabsDirty === 'function') markTabsDirty('all');
+  if (typeof markTabsDirty === 'function') markTabsDirty(FILTER_GROUP_TO_TAB_MAP[groupKey] || 'all');
   window._pendingFilterGroups.delete(groupKey);
   if (typeof cfg.reset === 'function') {
     cfg.reset();

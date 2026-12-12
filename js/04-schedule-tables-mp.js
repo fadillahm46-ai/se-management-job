@@ -165,15 +165,17 @@ function renderLtScheduleTable() {
       effectiveCat = (effectiveCat === 'digger') ? 'digger' : 'small';
     }
     const matchCat = (effectiveCat === activeCat);
+    if (!matchCat) return false;
     const matchDate = (j.tanggal === selectedDate || (!j.tanggal && selectedDate === '2026-09-27'));
+    if (!matchDate) return false;
     const s = String(j.status || '').toLowerCase().trim();
+    if (!((s === 'scheduled') || (s === 'pending') || Boolean(j.isPending))) return false;
+    if (['ach', 'achieved', 'done', 'service', 'bd', 'breakdown', 'parkir', 'non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s) || (j.status_final !== undefined && j.status_final !== null && String(j.status_final).trim() !== '')) return false;
 
     const inHistory = (typeof isJobAlreadyClosedInHistory === 'function')
       ? isJobAlreadyClosedInHistory(j, state.jobHistory)
       : false;
-    const isActioned = ['ach', 'achieved', 'done', 'service', 'bd', 'breakdown', 'parkir', 'non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s) || (j.status_final !== undefined && j.status_final !== null && String(j.status_final).trim() !== '') || inHistory;
-    const isQueueActive = ((s === 'scheduled') || (s === 'pending') || Boolean(j.isPending)) && !isActioned;
-    return matchCat && matchDate && isQueueActive;
+    return !inHistory;
   });
 
   if (clusterFilter !== 'ALL') {
@@ -225,6 +227,103 @@ function renderLtScheduleTable() {
   // Render banner info pendingan tanggal sebelumnya jika ada
   if (typeof renderPendingScheduleBanner === 'function') {
     renderPendingScheduleBanner('LT', activeCat, clusterFilter, selectedDate);
+  }
+
+  // Indeks O(1) per-render untuk badge + AC & + GRS agar tidak scan berulang tiap baris
+  const acUnitDateSet = new Set();
+  const acMonCleansMap = new Map();
+  const slashDateByIsoCache = new Map();
+  if (activeCat === 'digger' || activeCat === 'small') {
+    const ltAllJobs = state.lubetruckState?.jobs || [];
+    for (let i = 0; i < ltAllJobs.length; i++) {
+      const j = ltAllJobs[i];
+      if (!j || (j.cat !== 'aircleaner' && j.cat !== 'air_cleaner')) continue;
+      const jLambung = String(j.noLambung || '').trim().toUpperCase();
+      if (jLambung) acUnitDateSet.add(`${jLambung}|${j.tanggal || selectedDate}`);
+    }
+    const unschLt = state.unscheduledLtJobs || [];
+    for (let i = 0; i < unschLt.length; i++) {
+      const j = unschLt[i];
+      if (!j) continue;
+      const reqStr = String(j.requestedJob || '').toLowerCase();
+      const descStr = String(j.deskripsi || j.keterangan || '').toLowerCase();
+      if (j.cat === 'aircleaner' || reqStr.includes('air cleaner') || descStr.includes('air cleaner')) {
+        const jLambung = String(j.noLambung || '').trim().toUpperCase();
+        if (jLambung) acUnitDateSet.add(`${jLambung}|${j.tanggal || selectedDate}`);
+      }
+    }
+    if (Array.isArray(state.airCleanerMonitor)) {
+      for (let i = 0; i < state.airCleanerMonitor.length; i++) {
+        const m = state.airCleanerMonitor[i];
+        if (!m || !Array.isArray(m.cleans) || m.cleans.length === 0) continue;
+        const u = String(m.noLambung || '').trim().toUpperCase();
+        if (u) acMonCleansMap.set(u, new Set(m.cleans));
+      }
+    }
+  }
+  const hasAcForUnitDate = (unitUpper, targetDate) => {
+    if (!unitUpper) return false;
+    if (acUnitDateSet.has(`${unitUpper}|${targetDate}`)) return true;
+    const cleansSet = acMonCleansMap.get(unitUpper);
+    if (!cleansSet) return false;
+    let slashD = slashDateByIsoCache.get(targetDate);
+    if (slashD === undefined) {
+      slashD = (typeof formatDateToCustomSlash === 'function') ? (formatDateToCustomSlash(targetDate) || '') : '';
+      slashDateByIsoCache.set(targetDate, slashD);
+    }
+    return Boolean(slashD && cleansSet.has(slashD));
+  };
+
+  const grsUnitDateSet = new Set();
+  if (activeCat === 'aircleaner' || activeCat === 'air_cleaner') {
+    const ltAllJobs = state.lubetruckState?.jobs || [];
+    for (let i = 0; i < ltAllJobs.length; i++) {
+      const j = ltAllJobs[i];
+      if (!j || (j.cat !== 'digger' && j.cat !== 'small' && j.cat !== 'greasing')) continue;
+      const s = String(j.status || '').toLowerCase().trim();
+      const isActive = (s === 'scheduled' || s === 'pending' || !s) && !['non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s);
+      if (!isActive) continue;
+      const u = String(j.noLambung || j.unit || '').trim().toUpperCase();
+      if (u) grsUnitDateSet.add(`${u}|${j.tanggal || selectedDate}`);
+    }
+    const unschLt = state.unscheduledLtJobs || [];
+    for (let i = 0; i < unschLt.length; i++) {
+      const j = unschLt[i];
+      if (!j) continue;
+      const s = String(j.status || '').toLowerCase().trim();
+      if (['non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s)) continue;
+      const reqStr = String(j.requestedJob || '').toLowerCase();
+      const descStr = String(j.deskripsi || j.keterangan || '').toLowerCase();
+      if (j.cat === 'digger' || j.cat === 'small' || reqStr.includes('greasing') || descStr.includes('greasing')) {
+        const u = String(j.noLambung || j.unit || '').trim().toUpperCase();
+        if (u) grsUnitDateSet.add(`${u}|${j.tanggal || selectedDate}`);
+      }
+    }
+    const ordersArr = state.orders || [];
+    for (let i = 0; i < ordersArr.length; i++) {
+      const o = ordersArr[i];
+      if (!o) continue;
+      const s = String(o.status || '').toLowerCase().trim();
+      if (['non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s)) continue;
+      const oSvc = String(o.serviceType || o.service_type || o.job_type || '').toLowerCase();
+      if (oSvc.includes('greas') || oSvc.includes('small') || oSvc.includes('digger')) {
+        const u = String(o.noLambung || o.no_lambung || '').trim().toUpperCase();
+        if (u) grsUnitDateSet.add(`${u}|${o.tanggal || selectedDate}`);
+      }
+    }
+    const histArr = state.jobHistory || [];
+    for (let i = 0; i < histArr.length; i++) {
+      const h = histArr[i];
+      if (!h) continue;
+      const hStatus = String(h.status_final || h.status || '').toUpperCase().trim();
+      if (!['ACHIEVED', 'ACH', 'DONE', 'SERVICE'].includes(hStatus) && !h.is_achieved) continue;
+      const jt = String(h.job_type || '');
+      if (h.cat === 'digger' || h.cat === 'small' || jt.includes('digger') || jt.includes('small') || jt.includes('greas')) {
+        const hDate = String(h.tanggal_rencana || h.tanggal_eksekusi || h.tanggal || '').split('T')[0];
+        const u = String(h.no_lambung || h.noLambung || '').trim().toUpperCase();
+        if (u && hDate) grsUnitDateSet.add(`${u}|${hDate}`);
+      }
+    }
   }
 
 
@@ -392,61 +491,22 @@ function renderLtScheduleTable() {
 ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahkan jadwal.</span>` : ''}
         </td></tr>`;
       } else {
+        const frag = document.createDocumentFragment();
         clusterJobs.forEach(job => {
           const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
           const jobLambung = String(job.noLambung || '').trim().toUpperCase();
           const isDoubleInput = (ltUnitFrequencyMap.get(jobLambung) || 0) > 1;
+          const targetDate = job.tanggal || selectedDate;
 
-          // Deteksi apakah unit Big Digger ini juga memiliki pekerjaan Clean Air Cleaner pada tanggal yang sama
-          const hasAcJob = (() => {
-            if (activeCat !== 'digger' && activeCat !== 'small') return false;
-            const targetLambung = String(job.noLambung || '').trim().toUpperCase();
-            if (!targetLambung) return false;
-            const targetDate = job.tanggal || selectedDate;
+          // Deteksi cepat O(1) apakah unit Big Digger ini juga memiliki pekerjaan Clean Air Cleaner pada tanggal yang sama
+          const hasAcJob = (activeCat === 'digger' || activeCat === 'small')
+            ? hasAcForUnitDate(jobLambung, targetDate)
+            : false;
 
-            // 1. Cek di schedule Lubetruck kategori aircleaner
-            const matchLtAc = (state.lubetruckState?.jobs || []).some(j => {
-              if (!j) return false;
-              const isAc = (j.cat === 'aircleaner' || j.cat === 'air_cleaner');
-              const jDate = j.tanggal || selectedDate;
-              const jLambung = String(j.noLambung || '').trim().toUpperCase();
-              return isAc && jDate === targetDate && jLambung === targetLambung;
-            });
-            if (matchLtAc) return true;
-
-            // 2. Cek di antrean Unscheduled / Order Request Air Cleaner
-            const matchUnschAc = (state.unscheduledLtJobs || []).some(j => {
-              if (!j) return false;
-              const jLambung = String(j.noLambung || '').trim().toUpperCase();
-              const jDate = j.tanggal || selectedDate;
-              const reqStr = String(j.requestedJob || '').toLowerCase();
-              const descStr = String(j.deskripsi || j.keterangan || '').toLowerCase();
-              const isAc = (j.cat === 'aircleaner' || reqStr.includes('air cleaner') || descStr.includes('air cleaner'));
-              return isAc && jDate === targetDate && jLambung === targetLambung;
-            });
-            if (matchUnschAc) return true;
-
-            // 3. Cek di monitoring Air Cleaner jika tercatat untuk tanggal ini
-            if (Array.isArray(state.airCleanerMonitor)) {
-              const acItem = state.airCleanerMonitor.find(m => String(m.noLambung || '').trim().toUpperCase() === targetLambung);
-              if (acItem) {
-                const formattedDateSlash = (typeof formatDateToCustomSlash === 'function') ? formatDateToCustomSlash(targetDate) : '';
-                if (Array.isArray(acItem.cleans) && formattedDateSlash && acItem.cleans.includes(formattedDateSlash)) {
-                  return true;
-                }
-              }
-            }
-            return false;
-          })();
-
-          // Deteksi apakah unit Clean Air Cleaner ini berbarengan dengan jadwal Greasing (Big Digger / Small Track) pada tanggal yang sama
-          const hasGrsJob = (() => {
-            if (activeCat !== 'aircleaner' && activeCat !== 'air_cleaner') return false;
-            const targetLambung = String(job.noLambung || '').trim().toUpperCase();
-            if (!targetLambung) return false;
-            const targetDate = job.tanggal || selectedDate;
-            return (typeof isUnitConcurrentWithGreasing === 'function') ? isUnitConcurrentWithGreasing(targetLambung, targetDate) : false;
-          })();
+          // Deteksi cepat O(1) apakah unit Clean Air Cleaner ini berbarengan dengan jadwal Greasing (Big Digger / Small Track) pada tanggal yang sama
+          const hasGrsJob = (activeCat === 'aircleaner' || activeCat === 'air_cleaner')
+            ? Boolean(jobLambung && grsUnitDateSet.has(`${jobLambung}|${targetDate}`))
+            : false;
 
           const tr = document.createElement('tr');
           tr.className = `hover:bg-slate-50/80 transition align-top ${job.status === 'ach' ? 'bg-emerald-50/20' : (job.status === 'non_ach' ? 'bg-rose-50/20' : '')}`;
@@ -486,8 +546,9 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
               ${renderJobActionCell(job)}
             </td>
           `;
-          tbody.appendChild(tr);
+          frag.appendChild(tr);
         });
+        tbody.appendChild(frag);
       }
       clusterSection.appendChild(table);
       wrapper.appendChild(clusterSection);
@@ -617,54 +678,19 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
 ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahkan jadwal.</span>` : ''}
         </td></tr>`;
       } else {
+        const frag = document.createDocumentFragment();
         clusterJobs.forEach(job => {
           const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
           const jobLambung = String(job.noLambung || '').trim().toUpperCase();
           const jobShift = String((typeof extractShiftFromJob === 'function') ? extractShiftFromJob(job) : (job.shift || 1));
           const doubleKey = `${jobLambung}_${jobShift}`;
           const isDoubleInput = (ltUnitFrequencyMap.get(doubleKey) || 0) > 1;
+          const targetDate = job.tanggal || selectedDate;
 
-          // Deteksi apakah unit Big Digger ini juga memiliki pekerjaan Clean Air Cleaner pada tanggal yang sama
-          const hasAcJob = (() => {
-            if (activeCat !== 'digger' && activeCat !== 'small') return false;
-            const targetLambung = String(job.noLambung || '').trim().toUpperCase();
-            if (!targetLambung) return false;
-            const targetDate = job.tanggal || selectedDate;
-
-            // 1. Cek di schedule Lubetruck kategori aircleaner
-            const matchLtAc = (state.lubetruckState?.jobs || []).some(j => {
-              if (!j) return false;
-              const isAc = (j.cat === 'aircleaner' || j.cat === 'air_cleaner');
-              const jDate = j.tanggal || selectedDate;
-              const jLambung = String(j.noLambung || '').trim().toUpperCase();
-              return isAc && jDate === targetDate && jLambung === targetLambung;
-            });
-            if (matchLtAc) return true;
-
-            // 2. Cek di antrean Unscheduled / Order Request Air Cleaner
-            const matchUnschAc = (state.unscheduledLtJobs || []).some(j => {
-              if (!j) return false;
-              const jLambung = String(j.noLambung || '').trim().toUpperCase();
-              const jDate = j.tanggal || selectedDate;
-              const reqStr = String(j.requestedJob || '').toLowerCase();
-              const descStr = String(j.deskripsi || j.keterangan || '').toLowerCase();
-              const isAc = (j.cat === 'aircleaner' || reqStr.includes('air cleaner') || descStr.includes('air cleaner'));
-              return isAc && jDate === targetDate && jLambung === targetLambung;
-            });
-            if (matchUnschAc) return true;
-
-            // 3. Cek di monitoring Air Cleaner jika tercatat untuk tanggal ini
-            if (Array.isArray(state.airCleanerMonitor)) {
-              const acItem = state.airCleanerMonitor.find(m => String(m.noLambung || '').trim().toUpperCase() === targetLambung);
-              if (acItem) {
-                const formattedDateSlash = (typeof formatDateToCustomSlash === 'function') ? formatDateToCustomSlash(targetDate) : '';
-                if (Array.isArray(acItem.cleans) && formattedDateSlash && acItem.cleans.includes(formattedDateSlash)) {
-                  return true;
-                }
-              }
-            }
-            return false;
-          })();
+          // Deteksi cepat O(1) apakah unit Small Track ini juga memiliki pekerjaan Clean Air Cleaner pada tanggal yang sama
+          const hasAcJob = (activeCat === 'digger' || activeCat === 'small')
+            ? hasAcForUnitDate(jobLambung, targetDate)
+            : false;
           const tr = document.createElement('tr');
           const isPendingJob = (job.status === 'pending' || job.isPending);
           let rowHighlight = '';
@@ -707,8 +733,9 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
               ${renderJobActionCell(job)}
             </td>
           `;
-          tbody.appendChild(tr);
+          frag.appendChild(tr);
         });
+        tbody.appendChild(frag);
       }
 
       clusterSection.appendChild(table);
@@ -739,18 +766,20 @@ function switchWtCategory(cat) {
       }
     }
   });
-  const wtCont = document.getElementById('wt-schedule-table-container');
-  const wtClusterEl = document.getElementById('wt-filter-cluster');
-  if (wtClusterEl && (!wtClusterEl.value || !Array.from(wtClusterEl.options).some(o => o.value === wtClusterEl.value))) {
-    wtClusterEl.value = state.watertruckState?.filterCluster || 'ALL';
-    if (!Array.from(wtClusterEl.options).some(o => o.value === wtClusterEl.value)) {
-      wtClusterEl.value = 'ALL';
-    }
+  if (window._pendingWtCatSwitchRaf) {
+    cancelAnimationFrame(window._pendingWtCatSwitchRaf);
+    window._pendingWtCatSwitchRaf = null;
   }
-  if (wtCont && typeof showTableLazyLoading === 'function') {
-    showTableLazyLoading(wtCont, `Memuat antrean jadwal (${cat})...`, 'cyan', 8);
+  if (typeof requestAnimationFrame === 'function') {
+    window._pendingWtCatSwitchRaf = requestAnimationFrame(() => {
+      window._pendingWtCatSwitchRaf = requestAnimationFrame(() => {
+        window._pendingWtCatSwitchRaf = null;
+        if (state.activeTab === 'wt-schedule') renderWtScheduleTable();
+      });
+    });
+  } else {
+    renderWtScheduleTable();
   }
-  setTimeout(renderWtScheduleTable, 50);
 }
 
 function renderWtScheduleTable() {
@@ -919,24 +948,17 @@ function renderWtScheduleTable() {
       effectiveCat = (effectiveCat === 'rom' || isRomCluster) ? 'rom' : 'coal';
     }
     const matchCat = (effectiveCat === activeCat);
+    if (!matchCat) return false;
     const matchDate = (j.tanggal === selectedDate || (!j.tanggal && selectedDate === '2026-09-27'));
+    if (!matchDate) return false;
     const s = String(j.status || '').toLowerCase().trim();
-    const jUnit = String(j.noLambung || '').trim().toUpperCase();
-    const jDate = j.tanggal || '';
-    const jShiftNum = (typeof extractShiftFromJob === 'function') ? extractShiftFromJob(j) : (parseInt(j.shift, 10) || 1);
-    const jCat = effectiveCat;
-    const jRound = (typeof getJobWashingRound === 'function')
-      ? getJobWashingRound(j)
-      : (upperJobId.includes('-W2') ? 2 : (parseInt(j.washingRound || j.washing_round || 1, 10) || 1));
-    const jBaseId = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(cleanJobId) : cleanJobId.replace(/-\d{4}$/, '');
-    const jHasW2 = upperJobId.includes('-W2') || jBaseId.includes('-W2') || jRound === 2;
+    if (!((s === 'scheduled') || (s === 'pending') || Boolean(j.isPending))) return false;
+    if (['ach', 'achieved', 'done', 'service', 'bd', 'breakdown', 'parkir', 'non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s) || (j.status_final !== undefined && j.status_final !== null && String(j.status_final).trim() !== '')) return false;
 
     const inHistory = (typeof isJobAlreadyClosedInHistory === 'function')
       ? isJobAlreadyClosedInHistory(j, state.jobHistory)
       : false;
-    const isActioned = ['ach', 'achieved', 'done', 'service', 'bd', 'breakdown', 'parkir', 'non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s) || (j.status_final !== undefined && j.status_final !== null && String(j.status_final).trim() !== '') || inHistory;
-    const isQueueActive = ((s === 'scheduled') || (s === 'pending') || Boolean(j.isPending)) && !isActioned;
-    return matchCat && matchDate && isQueueActive;
+    return !inHistory;
   });
 
   if (clusterFilter !== 'ALL') {
@@ -1095,52 +1117,11 @@ function renderWtScheduleTable() {
 ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahkan.</span>` : ''}
         </td></tr>`;
       } else {
+        const frag = document.createDocumentFragment();
         clusterJobs.forEach(job => {
           const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
           const jobLambung = String(job.noLambung || '').trim().toUpperCase();
           const isDoubleInput = (wtUnitFrequencyMap.get(jobLambung) || 0) > 1;
-
-          // Deteksi apakah unit Big Digger ini juga memiliki pekerjaan Clean Air Cleaner pada tanggal yang sama
-          const hasAcJob = (() => {
-            if (activeCat !== 'digger' && activeCat !== 'small') return false;
-            const targetLambung = String(job.noLambung || '').trim().toUpperCase();
-            if (!targetLambung) return false;
-            const targetDate = job.tanggal || selectedDate;
-
-            // 1. Cek di schedule Lubetruck kategori aircleaner
-            const matchLtAc = (state.lubetruckState?.jobs || []).some(j => {
-              if (!j) return false;
-              const isAc = (j.cat === 'aircleaner' || j.cat === 'air_cleaner');
-              const jDate = j.tanggal || selectedDate;
-              const jLambung = String(j.noLambung || '').trim().toUpperCase();
-              return isAc && jDate === targetDate && jLambung === targetLambung;
-            });
-            if (matchLtAc) return true;
-
-            // 2. Cek di antrean Unscheduled / Order Request Air Cleaner
-            const matchUnschAc = (state.unscheduledLtJobs || []).some(j => {
-              if (!j) return false;
-              const jLambung = String(j.noLambung || '').trim().toUpperCase();
-              const jDate = j.tanggal || selectedDate;
-              const reqStr = String(j.requestedJob || '').toLowerCase();
-              const descStr = String(j.deskripsi || j.keterangan || '').toLowerCase();
-              const isAc = (j.cat === 'aircleaner' || reqStr.includes('air cleaner') || descStr.includes('air cleaner'));
-              return isAc && jDate === targetDate && jLambung === targetLambung;
-            });
-            if (matchUnschAc) return true;
-
-            // 3. Cek di monitoring Air Cleaner jika tercatat untuk tanggal ini
-            if (Array.isArray(state.airCleanerMonitor)) {
-              const acItem = state.airCleanerMonitor.find(m => String(m.noLambung || '').trim().toUpperCase() === targetLambung);
-              if (acItem) {
-                const formattedDateSlash = (typeof formatDateToCustomSlash === 'function') ? formatDateToCustomSlash(targetDate) : '';
-                if (Array.isArray(acItem.cleans) && formattedDateSlash && acItem.cleans.includes(formattedDateSlash)) {
-                  return true;
-                }
-              }
-            }
-            return false;
-          })();
           const tr = document.createElement('tr');
           tr.className = `hover:bg-slate-50/80 transition align-top ${job.status === 'ach' ? 'bg-emerald-50/20' : (job.status === 'non_ach' ? 'bg-rose-50/20' : '')}`;
           tr.innerHTML = `
@@ -1173,8 +1154,9 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
               ${renderJobActionCell(job)}
             </td>
           `;
-          tbody.appendChild(tr);
+          frag.appendChild(tr);
         });
+        tbody.appendChild(frag);
       }
 
       clusterSection.appendChild(table);
@@ -1326,6 +1308,7 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
 ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahkan.</span>` : ''}
           </td></tr>`;
         } else {
+          const frag = document.createDocumentFragment();
           clusterJobs.forEach(job => {
             const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
             const jobLambung = String(job.noLambung || '').trim().toUpperCase();
@@ -1367,8 +1350,9 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
                 ${renderJobActionCell(job)}
               </td>
             `;
-            tbody.appendChild(tr);
+            frag.appendChild(tr);
           });
+          tbody.appendChild(frag);
         }
 
         clusterSection.appendChild(table);

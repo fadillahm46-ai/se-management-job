@@ -833,14 +833,18 @@ function renderCompletedTable() {
   const badge = document.getElementById('completed-total-badge');
   if (!container) return;
 
-  // Koreksi otomatis riwayat job eksekusi Sugeng Hariyanto (WT2644)
-  if (typeof repairSpecificSugengHistoryJobs === 'function') {
-    repairSpecificSugengHistoryJobs();
-  }
-
-  // Koreksi otomatis shift rencana pada riwayat pekerjaan
-  if (typeof repairHistoryPlannedShift === 'function') {
-    repairHistoryPlannedShift();
+  // Koreksi otomatis data riwayat hanya dijalankan 1x per perubahan state.jobHistory (bukan tiap buka tab/klik filter)
+  const histArrRef = Array.isArray(state.jobHistory) ? state.jobHistory : [];
+  const histLen = histArrRef.length;
+  const histFp = `${histLen}|${histLen > 0 ? (histArrRef[0]?.id || histArrRef[0]?.job_id || '') : ''}|${histLen > 0 ? (histArrRef[histLen - 1]?.id || histArrRef[histLen - 1]?.job_id || '') : ''}`;
+  if (window._lastCompHistoryRepairFp !== histFp) {
+    window._lastCompHistoryRepairFp = histFp;
+    if (typeof repairSpecificSugengHistoryJobs === 'function') {
+      repairSpecificSugengHistoryJobs();
+    }
+    if (typeof repairHistoryPlannedShift === 'function') {
+      repairHistoryPlannedShift();
+    }
   }
 
   const isAdmin = (state.currentUser?.role === 'admin');
@@ -1093,7 +1097,7 @@ function renderCompletedTable() {
           status_final: h.status_final,
           keterangan: (typeof formatTopUpAchKeterangan === 'function') ? formatTopUpAchKeterangan(h, h.keterangan) : h.keterangan,
           alasanNonAch: (String(h.status_final || '').toUpperCase() === 'ACHIEVED') ? '' : h.non_ach_reason,
-          fotos: (Array.isArray(h.fotos) && h.fotos.length > 0) ? h.fotos : (JSON.parse(safeStorage.getItem('SE_JOB_FOTOS_' + h.job_id) || '[]'))
+          fotos: Array.isArray(h.fotos) ? h.fotos : []
         };
         allCompleted.push(newJob);
         existingJobMap.set(hid, newJob);
@@ -1520,7 +1524,18 @@ function renderCompletedTable() {
     return;
   }
 
+  const compFrag = document.createDocumentFragment();
   pagedList.forEach(job => {
+    // Lazy-hydrate foto HANYA untuk baris yang benar-benar tampil di halaman aktif (bukan 2.000 baris di luar halaman)
+    if ((!Array.isArray(job.fotos) || job.fotos.length === 0) && (job.job_id || job.id)) {
+      try {
+        const storedFotosRaw = safeStorage.getItem('SE_JOB_FOTOS_' + (job.job_id || job.id));
+        if (storedFotosRaw) {
+          const parsedFotos = JSON.parse(storedFotosRaw);
+          if (Array.isArray(parsedFotos) && parsedFotos.length > 0) job.fotos = parsedFotos;
+        }
+      } catch (eFotos) { }
+    }
     const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
     const planDateDisplay = formatDisplayDate(job.tanggal || selectedDate || '2026-10-05');
     const realisasiDateDisplay = formatDisplayDate(job.tanggalRealisasi || job.tanggal || selectedDate || '2026-10-05');
@@ -1684,8 +1699,9 @@ function renderCompletedTable() {
         </div>
       </td>
     `;
-    tbody.appendChild(tr);
+    compFrag.appendChild(tr);
   });
+  tbody.appendChild(compFrag);
 
   // Perbarui label status footer dan render tombol navigasi pagination
   const footerCount = container.querySelector('#completed-footer-count');
@@ -2200,6 +2216,7 @@ async function checkActionedRecordOnServer(job) {
         } else {
           state.jobHistory.unshift(matched);
         }
+        if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
         if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
         return matched;
       }
@@ -3874,14 +3891,12 @@ window.handleClearSearchableClick = handleClearSearchableClick;
 if (!window._searchableDropdownListenerAttached) {
   document.addEventListener('click', (e) => {
     ['ach-lt-custom', 'ach-opt-name', 'ach-mp1-name', 'ach-mp2-name', 'direct-opt-name', 'direct-mp1-name', 'direct-mp2-name'].forEach(fieldId => {
+      const dropdownEl = document.getElementById(`dropdown-${fieldId}`);
+      if (!dropdownEl || dropdownEl.classList.contains('hidden')) return;
       const container = document.getElementById(`container-${fieldId}`);
       if (container && !container.contains(e.target)) {
-        const dropdownEl = document.getElementById(`dropdown-${fieldId}`);
-        const wasOpen = dropdownEl && !dropdownEl.classList.contains('hidden');
         closeSearchableDropdown(fieldId);
-        // KUNCI UTAMA: Jika dropdown field ini tidak sedang dibuka, JANGAN lakukan proses rekonsiliasi apapun!
-        // Ini mencegah Armada memicu reset personil saat user memilih Nama OPT / MP!
-        if (!wasOpen) return;
+        // KUNCI UTAMA: Jika dropdown field ini sudah ditutup, lanjutkan rekonsiliasi ringan
 
         const nativeSelect = document.getElementById(fieldId);
         const inputEl = document.getElementById(`search-${fieldId}`);
