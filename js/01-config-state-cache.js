@@ -939,6 +939,28 @@ function loadDatabaseSync() {
     safeStorage.removeItem('SE_JOB_FOTOS_WT-WSC-02112026-1-EB56001AMM-W2-1843');
     safeStorage.removeItem('SE_JOB_FOTOS_WT-WSC-02112026-1-EB56001AMM-W2');
 
+    // Pulihkan riwayat eksekusi (SE_JOB_HISTORY) LEBIH DULU sebelum memulihkan SE_TRIMMED_JOBS_CACHE
+    // agar syncGlobalCacheToState() langsung menyaring job lama yang sudah closed sejak boot awal!
+    const savedJobHistory = safeStorage.getItem('SE_JOB_HISTORY');
+    if (savedJobHistory !== null) {
+      try {
+        const parsedHist = JSON.parse(savedJobHistory);
+        if (Array.isArray(parsedHist)) {
+          // Sanitasi Otomatis Residu Zombie: Buang snapshot NON_ACH duplikat hantu tanggal 25
+          state.jobHistory = parsedHist.filter(h => {
+            if (!h || !h.id) return false;
+            const hId = String(h.id);
+            if ((h.tanggal_eksekusi === '2026-10-25' || h.tanggal_rencana === '2026-10-25') &&
+              String(h.status_final || '').toUpperCase() === 'NON_ACH' &&
+              /-(2154|2253|0052|0159)$/.test(hId)) {
+              return false;
+            }
+            return true;
+          });
+        }
+      } catch (eHist) { }
+    }
+
     // RENDER-FIRST CACHE RESTORE: Pulihkan transaksi terbaru & status aktif dari LocalStorage
     try {
       const cachedTrimmed = safeStorage.getItem('SE_TRIMMED_JOBS_CACHE');
@@ -979,25 +1001,6 @@ function loadDatabaseSync() {
     if (savedClusterLt !== null) {
       const parsed = JSON.parse(savedClusterLt);
       if (parsed && typeof parsed === 'object') state.clusterLtAssigned = parsed;
-    }
-    const savedJobHistory = safeStorage.getItem('SE_JOB_HISTORY');
-    if (savedJobHistory !== null) {
-      try {
-        const parsedHist = JSON.parse(savedJobHistory);
-        if (Array.isArray(parsedHist)) {
-          // Sanitasi Otomatis Residu Zombie: Buang snapshot NON_ACH duplikat hantu tanggal 25
-          state.jobHistory = parsedHist.filter(h => {
-            if (!h || !h.id) return false;
-            const hId = String(h.id);
-            if ((h.tanggal_eksekusi === '2026-10-25' || h.tanggal_rencana === '2026-10-25') &&
-              String(h.status_final || '').toUpperCase() === 'NON_ACH' &&
-              /-(2154|2253|0052|0159)$/.test(hId)) {
-              return false;
-            }
-            return true;
-          });
-        }
-      } catch (eHist) { }
     }
     const savedClusterWt = safeStorage.getItem('SE_CLUSTER_WT');
     if (savedClusterWt !== null) {

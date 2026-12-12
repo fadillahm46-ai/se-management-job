@@ -3214,11 +3214,12 @@ function extractRoundFromJob(job) {
 }
 window.extractRoundFromJob = extractRoundFromJob;
 
-function isJobAlreadyClosedInHistory(job, historyList = state.jobHistory) {
+function isJobAlreadyClosedInHistory(job, historyList = state.jobHistory, options = {}) {
   if (!job || !Array.isArray(historyList) || historyList.length === 0) return false;
   const rawId = String(job.id || job.job_id || job.noId || job.no_id || '').trim();
   if (!rawId) return false;
   const baseId = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(rawId) : rawId;
+  const includeNonAch = Boolean(options && options.includeNonAch);
 
   const isWt = (typeof isJobWaterTruck === 'function')
     ? isJobWaterTruck(job)
@@ -3229,7 +3230,9 @@ function isJobAlreadyClosedInHistory(job, historyList = state.jobHistory) {
   return historyList.some(h => {
     if (!h) return false;
     const hFinal = String(h.status_final || h.status || '').toUpperCase().trim();
-    const isClosedStatus = ['ACHIEVED', 'ACH', 'DONE', 'SERVICE', 'BREAKDOWN', 'PARKIR'].includes(hFinal) || Boolean(h.is_achieved);
+    const isClosedStatus = ['ACHIEVED', 'ACH', 'DONE', 'SERVICE', 'BREAKDOWN', 'BD', 'WASHING REQUEST', 'WASHING', 'WASH', 'PARKIR'].includes(hFinal)
+      || (includeNonAch && ['NON_ACH', 'NON-ACH', 'CANCEL', 'CANCELLED'].includes(hFinal))
+      || Boolean(h.is_achieved);
     if (!isClosedStatus) return false;
 
     const hId = String(h.id || '').trim();
@@ -3562,8 +3565,17 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
         } else {
           try { safeStorage.setItem('SE_JOB_HISTORY', JSON.stringify(state.jobHistory.slice(0, 300))); } catch (e) { }
         }
-        await reconcileActiveJobsAgainstHistory(false);
+        const cleanedZombies = await reconcileActiveJobsAgainstHistory(false);
         console.log(`[Supabase History Sync ${fetchFullyOk ? 'OK' : 'PARTIAL'}] Total ${state.jobHistory.length} riwayat selesai di RAM (tarikan baru: ${data.length} baris).`);
+        if (cleanedZombies > 0 && typeof markTabsDirty === 'function') {
+          markTabsDirty(['lt-schedule', 'wt-schedule']);
+        }
+        if (state.activeTab === 'wt-schedule' && (cleanedZombies > 0 || window._hasLoadedJobHistoryWt) && typeof renderWtScheduleTable === 'function') {
+          renderWtScheduleTable();
+        }
+        if (state.activeTab === 'lt-schedule' && (cleanedZombies > 0 || window._hasLoadedJobHistoryLt) && typeof renderLtScheduleTable === 'function') {
+          renderLtScheduleTable();
+        }
         if (state.activeTab === 'completed' && typeof renderCompletedTable === 'function') renderCompletedTable();
         if (typeof window.renderHistoryTable === 'function') window.renderHistoryTable();
         if (state.activeTab === 'pica' && typeof renderPicaTable === 'function') renderPicaTable();

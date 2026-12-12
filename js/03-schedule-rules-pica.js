@@ -5155,6 +5155,11 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
   const container = document.getElementById(containerId);
   if (!container) return;
 
+  const hidePendingBanner = () => {
+    container.classList.add('hidden');
+    container.innerHTML = '';
+  };
+
   const todayStr = (typeof getEffectiveTodayString === 'function')
     ? getEffectiveTodayString()
     : new Date().toISOString().split('T')[0];
@@ -5164,8 +5169,7 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
   // Jika user sedang melihat tanggal selain hari ini (masa lalu < today atau masa depan > today),
   // banner pendingan WAJIB disembunyikan agar tidak membingungkan pengguna!
   if (!selectedDate || selectedDate !== todayStr) {
-    container.classList.add('hidden');
-    container.innerHTML = '';
+    hidePendingBanner();
     return;
   }
 
@@ -5174,32 +5178,66 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
   const isWt = (sourceType === 'WT');
   const cleanCat = String(activeCat || '').toLowerCase().trim();
 
-  function isCatMatched(jobCat, jobObj) {
-    if (!cleanCat || cleanCat === 'all') return true;
+  // GUARD KATEGORI KHUSUS MULTI-HARI:
+  // Banner pendingan lintas tanggal HANYA berlaku untuk:
+  // - WT: non_coal (Washing Non-Coal) -> kategori harian seperti coal & rom DILARANG memunculkan banner!
+  // - LT: digger (Big Digger), aircleaner (Air Cleaner), topup (Top Up Oil) -> small (Small Track) DILARANG!
+  const allowedWtCats = ['non_coal', 'noncoal'];
+  const allowedLtCats = ['digger', 'big_digger', 'aircleaner', 'air_cleaner', 'cac', 'topup', 'top_up', 'topup_oil'];
+  if (isWt ? !allowedWtCats.includes(cleanCat) : !allowedLtCats.includes(cleanCat)) {
+    hidePendingBanner();
+    return;
+  }
+
+  // GUARD ANTI-GLITCH SELAMA INITIAL SYNC / FETCH CLOUD:
+  // Tahan tampilan banner sampai data aktif & rekonsiliasi history awal selesai ditarik dari Supabase,
+  // sehingga cache lokal usang tidak memicu banner muncul sesaat lalu hilang sendiri.
+  if (state.supabaseClient && (
+    window._initialBootJobsPending ||
+    window.globalDataCache?.isFetchingActiveJobs ||
+    !state._initialJobsReconciled
+  )) {
+    hidePendingBanner();
+    return;
+  }
+
+  function resolveBannerJobCat(jobObj) {
     const jIdUpper = String(jobObj?.id || jobObj?.job_id || jobObj?.noId || jobObj?.no_id || '').toUpperCase();
-    // Utamakan membaca No ID jika memiliki prefix baku
-    if (cleanCat === 'non_coal' || cleanCat === 'noncoal') {
-      if (jIdUpper.startsWith('WT-WNC') || jIdUpper.includes('-WNC-')) return true;
-      if (jIdUpper.startsWith('WT-WSC') || jIdUpper.includes('-WSC-')) return false;
-    } else if (cleanCat === 'coal' || cleanCat === 'rom') {
-      if (jIdUpper.startsWith('WT-WNC') || jIdUpper.includes('-WNC-')) return false;
-    } else if (cleanCat === 'aircleaner' || cleanCat === 'cac' || cleanCat === 'air_cleaner') {
-      if (jIdUpper.startsWith('LT-CAC') || jIdUpper.includes('-CAC-')) return true;
-    } else if (cleanCat === 'topup' || cleanCat === 'top_up') {
-      if (jIdUpper.startsWith('LT-TUO') || jIdUpper.includes('-TUO-')) return true;
+    let effectiveCat = String(jobObj?.cat || '').toLowerCase().trim();
+    if (isWt) {
+      if (jIdUpper.startsWith('WT-WNC') || jIdUpper.includes('-WNC-')) {
+        effectiveCat = 'non_coal';
+      } else if (jIdUpper.startsWith('WT-WSC') || jIdUpper.includes('-WSC-')) {
+        const clUpper = String(jobObj?.cluster || '').toUpperCase().trim();
+        const isRomCluster = (clUpper === 'ROM' || clUpper === 'ROM AREA' || (typeof getParentCluster === 'function' && getParentCluster(jobObj?.cluster) === 'ROM'));
+        effectiveCat = (effectiveCat === 'rom' || isRomCluster) ? 'rom' : 'coal';
+      } else if (effectiveCat === 'noncoal') {
+        effectiveCat = 'non_coal';
+      }
+      return effectiveCat;
     }
-    const jc = String(jobCat || '').toLowerCase().trim();
-    if (jc === cleanCat) return true;
-    if ((cleanCat === 'digger' || cleanCat === 'big_digger' || cleanCat === 'small_digger' || cleanCat === 'greasing') &&
-      (jc === 'digger' || jc === 'big_digger' || jc === 'small_digger' || jc === 'greasing')) return true;
-    if ((cleanCat === 'aircleaner' || cleanCat === 'cac' || cleanCat === 'air_cleaner') &&
-      (jc === 'aircleaner' || jc === 'cac' || jc === 'air_cleaner')) return true;
-    if ((cleanCat === 'topup' || cleanCat === 'top_up') &&
-      (jc === 'topup' || jc === 'top_up')) return true;
-    if ((cleanCat === 'non_coal' || cleanCat === 'noncoal') &&
-      (jc === 'non_coal' || jc === 'noncoal')) return true;
-    if (cleanCat === 'coal' && jc === 'coal') return true;
-    if (cleanCat === 'rom' && jc === 'rom') return true;
+    if (effectiveCat === 'air_cleaner' || effectiveCat === 'cac' || effectiveCat === 'air cleaner') effectiveCat = 'aircleaner';
+    else if (effectiveCat === 'topup_oil' || effectiveCat === 'top_up' || effectiveCat === 'top up oil' || effectiveCat === 'tuo') effectiveCat = 'topup';
+    else if (effectiveCat === 'big_digger') effectiveCat = 'digger';
+
+    if (jIdUpper.startsWith('LT-CAC') || jIdUpper.includes('-CAC-')) {
+      effectiveCat = 'aircleaner';
+    } else if (jIdUpper.startsWith('LT-TUO') || jIdUpper.includes('-TUO-')) {
+      effectiveCat = 'topup';
+    } else if (jIdUpper.startsWith('LT-GRS') || jIdUpper.includes('-GRS-')) {
+      effectiveCat = (effectiveCat === 'digger') ? 'digger' : 'small';
+    }
+    return effectiveCat;
+  }
+
+  function isCatMatched(jobObj) {
+    const effCat = resolveBannerJobCat(jobObj);
+    if (isWt) {
+      return effCat === 'non_coal';
+    }
+    if (cleanCat === 'digger' || cleanCat === 'big_digger') return effCat === 'digger';
+    if (cleanCat === 'aircleaner' || cleanCat === 'air_cleaner' || cleanCat === 'cac') return effCat === 'aircleaner';
+    if (cleanCat === 'topup' || cleanCat === 'top_up' || cleanCat === 'topup_oil') return effCat === 'topup';
     return false;
   }
 
@@ -5216,42 +5254,46 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
     }
   }
 
-  // Ambil daftar pekerjaan sumber dari state dan globalDataCache (deduplikasi berdasarkan ID)
-  const rawJobList = [
-    ...(isWt ? (state.watertruckState?.jobs || []) : (state.lubetruckState?.jobs || [])),
-    ...(window.globalDataCache?.jobs ? Array.from(window.globalDataCache.jobs.values()).filter(j => {
-      if (!j) return false;
-      const tid = String(j.id || '');
-      const isJkWt = (tid.includes('WT') || j.serviceType === 'watertruck' || ['coal', 'rom', 'non_coal'].includes(j.cat));
-      return isWt ? isJkWt : !isJkWt;
-    }) : [])
-  ];
+  // Ambil daftar pekerjaan schedule bersih HANYA dari state tabel aktif (hindari globalDataCache.jobs mentah yg berisi UNS-/-REQ-/orderRequests)
+  const rawJobList = isWt ? (state.watertruckState?.jobs || []) : (state.lubetruckState?.jobs || []);
 
   const seenJobIds = new Set();
   const allJobs = [];
   rawJobList.forEach(j => {
     if (!j || !j.id) return;
     const jId = String(j.id);
+    const upperId = jId.toUpperCase();
+    // Tolak eksplisit job unscheduled / job request
+    if (
+      upperId.startsWith('UNS') ||
+      upperId.includes('-REQ-') ||
+      j.cat === 'unscheduled' ||
+      j.job_type === 'unsch_wt' ||
+      j.job_type === 'unsch_lt' ||
+      j.serviceType === 'Job Request'
+    ) {
+      return;
+    }
     if (!seenJobIds.has(jId)) {
       seenJobIds.add(jId);
       allJobs.push(j);
     }
   });
 
-  // Batasi tanggal mundur maksimal 14 hari ke belakang dari todayStr
+  // Selaraskan batas tanggal mundur ke Hot-Window 7 hari agar 100% terverifikasi terhadap state.jobHistory
   const minDateLimit = (typeof addDaysToDateStr === 'function')
-    ? addDaysToDateStr(todayStr, -14)
+    ? addDaysToDateStr(todayStr, -7)
     : '';
 
   const pendingDatesSet = new Set();
 
   allJobs.forEach(j => {
     if (!j) return;
-    if (!isCatMatched(j.cat, j)) return;
+    if (!isCatMatched(j)) return;
 
     const jDate = j.tanggal || '';
     // Pendingan HANYA pekerjaan dengan tanggal SEBELUM hari ini (jDate < todayStr)
-    // dan tidak lebih lama dari batas hot-window 14 hari
+    // dan tidak lebih lama dari batas hot-window 7 hari
     if (!jDate || jDate >= todayStr) return;
     if (minDateLimit && jDate < minDateLimit) return;
 
@@ -5268,23 +5310,17 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
       if (!matchCluster && !matchMyUnit) return;
     }
 
-    // Cek status apakah sudah di-action
+    // Cek status apakah sudah di-action (selaras 100% dengan isQueueActive di tabel schedule)
     const s = String(j.status || '').toLowerCase().trim();
-    const cleanJobId = String(j.id || '');
-    const jUnit = String(j.noLambung || '').trim().toUpperCase();
-    const jShift = String((typeof extractShiftFromJob === 'function') ? extractShiftFromJob(j) : (j.shift || 1));
-    const jCat = String(j.cat || '').toLowerCase().trim();
-    const isWashingCoalRom = (jCat === 'coal' || jCat === 'rom');
-
     const inHistory = (typeof isJobAlreadyClosedInHistory === 'function')
-      ? isJobAlreadyClosedInHistory(j, state.jobHistory)
+      ? isJobAlreadyClosedInHistory(j, state.jobHistory, { includeNonAch: true })
       : false;
 
     const isActioned = ['ach', 'achieved', 'done', 'service', 'bd', 'breakdown', 'parkir', 'non_ach', 'non-ach', 'cancel', 'cancelled'].includes(s)
       || (j.status_final !== undefined && j.status_final !== null && String(j.status_final).trim() !== '')
       || inHistory;
 
-    const isPending = ((s === 'scheduled') || (s === 'pending') || (s === 'open') || (s === 'in_progress') || Boolean(j.isPending)) && !isActioned;
+    const isPending = ((s === 'scheduled') || (s === 'pending') || Boolean(j.isPending)) && !isActioned;
     if (isPending) {
       pendingDatesSet.add(jDate);
     }
@@ -5292,8 +5328,7 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
 
   const pendingDates = Array.from(pendingDatesSet).sort();
   if (pendingDates.length === 0) {
-    container.classList.add('hidden');
-    container.innerHTML = '';
+    hidePendingBanner();
     return;
   }
 

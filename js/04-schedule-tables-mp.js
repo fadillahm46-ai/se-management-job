@@ -849,10 +849,6 @@ function renderWtScheduleTable() {
     ? getEffectiveFilterValue('wt-schedule', 'wt-filter-cluster', state.watertruckState.filterCluster || 'ALL')
     : (clusterFilterEl?.value || 'ALL');
   const activeCat = state.watertruckState.activeCategory;
-  // Render banner info pendingan tanggal sebelumnya jika ada (Hanya muncul saat selectedDate === today)
-  if (typeof renderPendingScheduleBanner === 'function') {
-    renderPendingScheduleBanner('WT', activeCat, clusterFilter, selectedDate);
-  }
   const isWashingCoal = (activeCat === 'coal');
   const isWashingRom = (activeCat === 'rom');
   const isNonCoal = (activeCat === 'non_coal');
@@ -863,6 +859,11 @@ function renderWtScheduleTable() {
   // LAZY LOADING ON-DEMAND UNTUK TANGGAL JADWAL WATER TRUCK
   const isWtDateLoaded = window.globalDataCache?.loadedDates?.has(selectedDate);
   if (!isWtDateLoaded && state.supabaseClient) {
+    const wtPendingBannerEl = document.getElementById('wt-pending-banner-container');
+    if (wtPendingBannerEl) {
+      wtPendingBannerEl.classList.add('hidden');
+      wtPendingBannerEl.innerHTML = '';
+    }
     state._wtLoadingDates = state._wtLoadingDates || new Set();
     if (!state._wtLoadingDates.has(selectedDate)) {
       state._wtLoadingDates.add(selectedDate);
@@ -877,6 +878,11 @@ function renderWtScheduleTable() {
     }
   } else if (typeof window.isSupabaseRealtimeHealthy !== 'function' || !window.isSupabaseRealtimeHealthy()) {
     ensureJobsForDate(selectedDate);
+  }
+
+  // Render banner info pendingan tanggal sebelumnya jika ada (Hanya muncul untuk Non-Coal saat selectedDate === today & data siap)
+  if (typeof renderPendingScheduleBanner === 'function') {
+    renderPendingScheduleBanner('WT', activeCat, clusterFilter, selectedDate);
   }
 
   // Sembunyikan filter shift jika Washing Non-Coal dan buat grid tetap simetris
