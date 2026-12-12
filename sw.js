@@ -1,4 +1,4 @@
-const CACHE_NAME = 'se-mine-ops-v218';
+const CACHE_NAME = 'se-mine-ops-v220';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

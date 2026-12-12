@@ -2012,15 +2012,22 @@ function openAddUnitModal() {
 }
 
 function openEditUnitModal(id) {
-  const unit = (state.masterUnits || []).find(u => u.id === id);
+  const unit = (state.masterUnits || []).find(u => String(u.id) === String(id));
   if (!unit) return;
   ensureUnitFormTypeOptions(unit.type || '');
   document.getElementById('unit-form-id').value = unit.id;
   document.getElementById('unit-modal-title').textContent = 'Edit Unit Lapangan';
   document.getElementById('unit-form-type').value = unit.type;
   document.getElementById('unit-form-lambung').value = unit.lambung;
-  document.getElementById('unit-form-kategori').value = unit.kategori;
-  document.getElementById('unit-form-cluster').value = unit.cluster;
+  document.getElementById('unit-form-kategori').value = String(unit.kategori || 'coal').toLowerCase();
+  const clusterSel = document.getElementById('unit-form-cluster');
+  if (clusterSel) {
+    const cleanCluster = String(unit.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
+    clusterSel.value = cleanCluster;
+    if (!clusterSel.value && typeof getParentCluster === 'function') {
+      clusterSel.value = getParentCluster(cleanCluster) || 'Selatan';
+    }
+  }
   document.getElementById('unit-form-lokasi').value = unit.lokasi || '';
   document.getElementById('unit-form-status').value = String(unit.statusAktif !== false);
   toggleModal('modal-unit-form', true);
@@ -2049,7 +2056,7 @@ async function handleSaveUnit(event) {
   let targetUnit = null;
 
   // Cari berdasarkan ID atau nomor lambung yang sama
-  const existingById = id ? state.masterUnits.find(item => item.id === id) : null;
+  const existingById = id ? state.masterUnits.find(item => String(item.id) === String(id)) : null;
   const existingByLambung = state.masterUnits.find(item => (item.lambung || '').toUpperCase() === lambung);
   const existing = existingById || existingByLambung;
   const oldCluster = existing ? (existing.cluster || '') : '';
@@ -2357,7 +2364,12 @@ async function executeDeleteMasterUnit() {
   const targetLambung = targetUnit ? targetUnit.lambung : idStr;
 
   state.masterUnits = (state.masterUnits || []).filter(u => String(u.id) !== idStr && (!targetLambung || String(u.lambung).toUpperCase() !== String(targetLambung).toUpperCase()));
-  safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+  if (typeof safeSaveMasterUnitsToStorage === 'function') {
+    safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+  } else {
+    safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+    safeStorage.removeItem('SE_MASTER_UNITS_FP');
+  }
 
   if (state.supabaseClient) {
     try {

@@ -3993,7 +3993,7 @@ async function executeBulkDeleteRoster() {
 function openEditRosterModal(rowId) {
   if (!rowId) return;
   const list = state.masterRoster || [];
-  const item = list.find((r, idx) => (r.id === rowId) || (`${r.nik || r.nrp}_${r.tanggal}_${r.shift}_${idx}` === rowId));
+  const item = list.find((r, idx) => (String(r.id) === String(rowId)) || (`${r.nik || r.nrp}_${r.tanggal}_${r.shift}_${idx}` === String(rowId)));
   if (!item) {
     showToast('Data penugasan roster tidak ditemukan di sistem', 'warning');
     return;
@@ -4382,13 +4382,14 @@ function openAddArmadaModal(defaultCluster = 'Selatan', defaultType = 'Lubetruck
 }
 
 function openEditArmadaModal(id) {
-  const a = (state.masterArmada || []).find(item => item.id === id);
+  const a = (state.masterArmada || []).find(item => String(item.id) === String(id));
   if (!a) return;
   document.getElementById('armada-form-id').value = a.id;
   document.getElementById('armada-modal-title').textContent = 'Edit Data Armada';
   document.getElementById('armada-form-unit').value = a.unit;
   document.getElementById('armada-form-type').value = a.typeUnit || 'Lubetruck';
-  document.getElementById('armada-form-cluster').value = a.cluster || 'Selatan';
+  const cleanArmCluster = String(a.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
+  document.getElementById('armada-form-cluster').value = cleanArmCluster;
   document.getElementById('armada-form-status').value = a.status || 'Aktif';
   toggleModal('modal-armada-form', true);
 }
@@ -4417,7 +4418,7 @@ async function handleSaveArmada(e) {
   let targetId = id;
   let isNew = false;
   if (id) {
-    const existing = state.masterArmada.find(item => item.id === id);
+    const existing = state.masterArmada.find(item => String(item.id) === String(id));
     if (existing) {
       existing.unit = unit;
       existing.typeUnit = typeUnit;
@@ -4587,7 +4588,7 @@ async function syncClusterAssignedFromMasterArmada(skipSupabaseUpsert = true) {
 
 function promptDeleteMasterArmada(id) {
   armadaIdToDelete = id;
-  const a = (state.masterArmada || []).find(item => item.id === id);
+  const a = (state.masterArmada || []).find(item => String(item.id) === String(id));
   if (!a) return;
 
   if (confirm(`Apakah Anda yakin ingin menghapus armada ${a.unit} (${a.typeUnit}) dari Data Master?`)) {
@@ -4597,12 +4598,12 @@ function promptDeleteMasterArmada(id) {
 
 async function executeDeleteMasterArmada() {
   if (!armadaIdToDelete) return;
-  const a = (state.masterArmada || []).find(item => item.id === armadaIdToDelete);
+  const a = (state.masterArmada || []).find(item => String(item.id) === String(armadaIdToDelete));
   const unitName = a ? a.unit : 'Armada';
   const targetId = armadaIdToDelete;
   const targetUnit = a ? a.unit : null;
 
-  state.masterArmada = (state.masterArmada || []).filter(item => item.id !== targetId);
+  state.masterArmada = (state.masterArmada || []).filter(item => String(item.id) !== String(targetId));
   state.selectedArmadaIds.delete(targetId);
   armadaIdToDelete = null;
 
