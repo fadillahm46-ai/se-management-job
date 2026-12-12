@@ -1949,18 +1949,56 @@ async function saveAdminJobEdit() {
       job.mp1 = '-';
       job.mp2 = '-';
     }
+    const nowIso = new Date().toISOString();
     job.cluster = effectiveCluster;
     job.lokasi = lokasi || job.lokasi;
+    job.updatedAt = nowIso;
+    job.updated_at = nowIso;
     if (window.globalDataCache && window.globalDataCache.jobs && job.id) {
       window.globalDataCache.jobs.set(String(job.id), job);
+    }
+    if (typeof safeSaveTrimmedJobsToStorage === 'function') {
+      safeSaveTrimmedJobsToStorage();
     }
     if (state.supabaseClient && typeof syncJobToSupabase === 'function') {
       syncJobToSupabase(job);
     }
+    // Flush langsung ke tabel fisik agar tidak terpotong bila user segera refresh halaman (<350ms)
+    if (state.supabaseClient && job.id) {
+      try {
+        const isWtAdmin = (typeof isJobWaterTruck === 'function')
+          ? isJobWaterTruck(job)
+          : (String(job.id || '').toUpperCase().startsWith('WT') || job.targetType === 'WT' || ['coal', 'rom', 'non_coal'].includes(String(job.cat || '').toLowerCase()));
+        const targetTbl = isWtAdmin ? 'jobs_wt' : 'jobs_lt';
+        const directPayload = {
+          waktu_rencana: job.waktu,
+          shift: job.shift || 1,
+          keterangan: job.keterangan || '',
+          cluster: job.cluster,
+          lokasi: job.lokasi,
+          updated_at: nowIso
+        };
+        if (isClusterMoved) {
+          directPayload.armada_unit = '-';
+          directPayload.opt_name = '-';
+          directPayload.mp1 = '-';
+          directPayload.mp2 = '-';
+        }
+        const { error: directErr } = await state.supabaseClient
+          .from(targetTbl)
+          .update(directPayload)
+          .eq('id', String(job.id));
+        if (directErr) {
+          console.warn('[saveAdminJobEdit direct update error]', directErr.message || directErr);
+        }
+      } catch (eDirect) {
+        console.warn('[saveAdminJobEdit direct update exception]', eDirect);
+      }
+    }
 
     // Sinkronkan serentak ke Data Master Populasi Unit & SELURUH jadwal unit ini (Shift 1, Shift 2, dll)
     if (typeof propagateUnitLocationAndCluster === 'function' && noLambung) {
-      await propagateUnitLocationAndCluster(noLambung, effectiveCluster, lokasi, true, isClusterMoved);
+      await propagateUnitLocationAndCluster(noLambung, effectiveCluster, lokasi, true, isClusterMoved, job.id);
     } else if (typeof syncMasterUnitLocation === 'function' && noLambung) {
       await syncMasterUnitLocation(noLambung, effectiveCluster, lokasi);
     }

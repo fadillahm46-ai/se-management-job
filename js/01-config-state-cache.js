@@ -11,7 +11,7 @@ const SUPABASE_JOB_LIST_COLS = 'id,job_type,cat,tanggal,shift,washing_round,clus
 const SUPABASE_ORDER_LIST_COLS = 'id,kode_order,service_type,type_unit,tanggal,shift,jam,nama_pemesan,role_pemesan,nrp_pemesan,no_lambung,cluster,lokasi,keadaan_unit,armada_unit,opt_name,mp1,mp2,hm_start,hm_end,jam_start,jam_end,durasi,tanggal_eksekusi,status,is_locked,handled_by,created_at,updated_at';
 const SUPABASE_ARMADA_COLS = 'id,unit,type_unit,cluster,status,keterangan';
 const SUPABASE_USER_COLS = 'id,nrp,nama,password,role,jabatan,status_aktif';
-const SUPABASE_UNIT_COLS = 'id,no_lambung,type_model,kategori,cluster,lokasi,status,status_aktif';
+const SUPABASE_UNIT_COLS = 'id,no_lambung,type_model,kategori,cluster,lokasi,status,status_aktif,updated_at';
 const SUPABASE_ROSTER_COLS = 'id,nrp,nama,tanggal,shift,jenis,unit,unit_efektif,kode_shift,periode,is_spare';
 const SUPABASE_AC_COLS = 'id,no_lambung,type_model,cleans,service_code,status,last_cleaned_date,evidence_url,last_replaced_at,last_replaced_by,replace_notes,updated_at,lokasi';
 const SUPABASE_AC_REPLACEMENTS_COLS = 'id,no_lambung,type_model,tanggal,jam,pic,pic_nrp,keterangan,evidence_url,created_at';
@@ -401,6 +401,8 @@ function mapSupabaseJobRowToModel(row) {
     pattern: row.pattern || 'AUTO',
     carryCount: row.carry_count || row.carryCount || 0,
     originalDate: row.original_date || row.originalDate || '',
+    updatedAt: row.updated_at || row.updatedAt || '',
+    updated_at: row.updated_at || row.updatedAt || '',
     fotos: (() => {
       if (Array.isArray(row.fotos) && row.fotos.length > 0) return row.fotos;
       if (row.service_notes && row.service_notes.startsWith('PHOTOS:')) {
@@ -541,6 +543,50 @@ function safeSaveJobHistoryToStorage() {
   }
 }
 window.safeSaveJobHistoryToStorage = safeSaveJobHistoryToStorage;
+
+// Simpan SE_MASTER_UNITS dengan pembersihan otomatis cache sekali pakai bila localStorage penuh
+function safeSaveMasterUnitsToStorage(options = {}) {
+  if (!Array.isArray(state.masterUnits)) return false;
+  const serialized = JSON.stringify(state.masterUnits);
+  let saved = safeStorage.setItem('SE_MASTER_UNITS', serialized);
+  if (!saved) {
+    try {
+      const fotoKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('SE_JOB_FOTOS_')) fotoKeys.push(k);
+      }
+      fotoKeys.forEach(k => safeStorage.removeItem(k));
+    } catch (eFotos) { }
+    saved = safeStorage.setItem('SE_MASTER_UNITS', serialized);
+  }
+  if (!saved) {
+    const disposableKeys = ['SE_TRIMMED_JOBS_CACHE', 'SE_JOB_HISTORY', 'SE_MASTER_ROSTER'];
+    for (const dk of disposableKeys) {
+      safeStorage.removeItem(dk);
+      saved = safeStorage.setItem('SE_MASTER_UNITS', serialized);
+      if (saved) break;
+    }
+  }
+  if (saved) {
+    if (options.updateTs !== false) {
+      safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
+    }
+    if (options.ver !== false) {
+      safeStorage.setItem('SE_MASTER_UNITS_VER', 'v4_cluster_sync');
+    }
+    if (options.invalidateFp === true) {
+      safeStorage.removeItem('SE_MASTER_UNITS_FP');
+    }
+    return true;
+  }
+  safeStorage.removeItem('SE_MASTER_UNITS');
+  safeStorage.removeItem('SE_MASTER_UNITS_TS');
+  safeStorage.removeItem('SE_MASTER_UNITS_FP');
+  safeStorage.removeItem('SE_MASTER_UNITS_VER');
+  return false;
+}
+window.safeSaveMasterUnitsToStorage = safeSaveMasterUnitsToStorage;
 
 // Pelacak Interval Tanggal Riwayat yang Sudah Dimuat ke RAM (0 KB Extra Egress saat filter dalam Hot-Window / arsip yg sudah ditarik)
 window._loadedHistoryIntervals = window._loadedHistoryIntervals || [];
@@ -801,8 +847,9 @@ function saveDatabaseSync() {
     }
     if (state.masterArmada !== undefined) {
       safeStorage.setItem('SE_MASTER_ARMADA', JSON.stringify(state.masterArmada));
-      safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
-      safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
+      if (typeof safeSaveMasterUnitsToStorage === 'function') {
+        safeSaveMasterUnitsToStorage({ updateTs: Boolean(window._unitsVerifiedThisBoot) });
+      }
     }
     if (state.masterOperators !== undefined) {
       safeStorage.setItem('SE_MASTER_OPERATORS', JSON.stringify(state.masterOperators));

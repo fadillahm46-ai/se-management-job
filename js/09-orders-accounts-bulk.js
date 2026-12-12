@@ -2052,6 +2052,10 @@ async function handleSaveUnit(event) {
   const existingById = id ? state.masterUnits.find(item => item.id === id) : null;
   const existingByLambung = state.masterUnits.find(item => (item.lambung || '').toUpperCase() === lambung);
   const existing = existingById || existingByLambung;
+  const oldCluster = existing ? (existing.cluster || '') : '';
+  const normP = (c) => String((typeof getParentCluster === 'function') ? getParentCluster(c) : String(c || '').replace(/^KGU\s+/i, '').trim()).trim().toLowerCase();
+  const isClusterMoved = Boolean(oldCluster && cluster && normP(oldCluster) !== normP(cluster));
+  const nowIso = new Date().toISOString();
 
   if (existing) {
     existing.type = type;
@@ -2060,6 +2064,7 @@ async function handleSaveUnit(event) {
     existing.cluster = cluster;
     existing.lokasi = lokasi;
     existing.statusAktif = statusAktif;
+    existing.updatedAt = nowIso;
     targetUnit = existing;
     showToast(`Unit ${lambung} berhasil diperbarui di populasi!`, 'success');
   } else {
@@ -2070,7 +2075,8 @@ async function handleSaveUnit(event) {
       kategori,
       cluster,
       lokasi,
-      statusAktif
+      statusAktif,
+      updatedAt: nowIso
     };
     state.masterUnits.push(newUnit);
     targetUnit = newUnit;
@@ -2078,7 +2084,11 @@ async function handleSaveUnit(event) {
   }
 
   // Simpan langsung ke Local Storage browser
-  safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+  if (typeof safeSaveMasterUnitsToStorage === 'function') {
+    safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+  } else {
+    safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+  }
 
   // Sinkronisasi Supabase tabel master_units
   if (state.supabaseClient && targetUnit) {
@@ -2091,7 +2101,7 @@ async function handleSaveUnit(event) {
         lokasi: targetUnit.lokasi,
         status: targetUnit.statusAktif ? 'Operasi' : 'Breakdown',
         status_aktif: targetUnit.statusAktif,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       };
       if (targetUnit.id && !String(targetUnit.id).startsWith('U-') && !String(targetUnit.id).startsWith('UNIT-')) {
         payload.id = targetUnit.id;
@@ -2099,15 +2109,20 @@ async function handleSaveUnit(event) {
       const { data, error } = await state.supabaseClient
         .from('master_units')
         .upsert(payload, { onConflict: 'no_lambung' })
-        .select('id, no_lambung');
+        .select('id, no_lambung, updated_at');
 
       if (error) {
         console.error('[Supabase Unit Upsert Error]', error);
         showToast('Peringatan: Gagal simpan ke Supabase (' + error.message + ')', 'warning');
       } else {
-        if (data && data[0]?.id) {
-          targetUnit.id = data[0].id;
-          safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+        if (data && data[0]) {
+          if (data[0].id) targetUnit.id = data[0].id;
+          targetUnit.updatedAt = data[0].updated_at || nowIso;
+          if (typeof safeSaveMasterUnitsToStorage === 'function') {
+            safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+          } else {
+            safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+          }
         }
         console.log('[Supabase Unit Upsert OK]', targetUnit.lambung);
         showToast(`Unit ${lambung} tersimpan di Cloud Supabase!`, 'success');
@@ -2119,7 +2134,7 @@ async function handleSaveUnit(event) {
 
   // Propagasi otomatis ke seluruh jadwal aktif unit ini (Shift 1, Shift 2, dll)
   if (typeof propagateUnitLocationAndCluster === 'function' && lambung) {
-    propagateUnitLocationAndCluster(lambung, cluster, lokasi, true);
+    await propagateUnitLocationAndCluster(lambung, cluster, lokasi, true, isClusterMoved);
   }
 
   toggleModal('modal-unit-form', false);

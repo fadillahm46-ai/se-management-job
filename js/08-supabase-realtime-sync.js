@@ -1519,7 +1519,11 @@ function handleRealtimeUnitChange(payload) {
       (!oldRow.id || u.id !== oldRow.id) &&
       (!oldRow.no_lambung || u.lambung.toUpperCase() !== oldRow.no_lambung.toUpperCase())
     );
-    safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+    if (typeof safeSaveMasterUnitsToStorage === 'function') {
+      safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+    } else {
+      safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+    }
     debouncedRefreshUI();
     return;
   }
@@ -1533,7 +1537,8 @@ function handleRealtimeUnitChange(payload) {
     kategori: row.kategori || 'coal',
     cluster: row.cluster || 'Selatan',
     lokasi: row.lokasi || 'Pit Area',
-    statusAktif: (row.status_aktif !== false && row.status !== 'Breakdown')
+    statusAktif: (row.status_aktif !== false && row.status !== 'Breakdown'),
+    updatedAt: row.updated_at || new Date().toISOString()
   };
 
   const prevCluster = (idx !== -1 && state.masterUnits[idx]) ? (state.masterUnits[idx].cluster || '') : '';
@@ -1543,8 +1548,12 @@ function handleRealtimeUnitChange(payload) {
     state.masterUnits.push(formatted);
   }
 
-  safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
-  safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
+  if (typeof safeSaveMasterUnitsToStorage === 'function') {
+    safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+  } else {
+    safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+    safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
+  }
   if (typeof propagateUnitLocationAndCluster === 'function' && formatted.lambung) {
     const oldP = (typeof getParentCluster === 'function') ? getParentCluster(prevCluster) : String(prevCluster).trim();
     const newP = (typeof getParentCluster === 'function') ? getParentCluster(formatted.cluster) : String(formatted.cluster).trim();
@@ -2792,6 +2801,12 @@ function setupSupabaseRealtimeListener() {
         }
       } catch (eBcBatch) { }
     })
+    // Dual-Path Broadcast Listener: MASTER_UNIT_CHANGE (sinkronisasi lokasi & cluster unit instan tanpa HTTP GET)
+    .on('broadcast', { event: 'MASTER_UNIT_CHANGE' }, ({ payload }) => {
+      if (typeof _applyMasterUnitChangeBroadcast === 'function') {
+        _applyMasterUnitChangeBroadcast(payload);
+      }
+    })
     // ROLE-SCOPED REALTIME SUBSCRIPTION (Hemat Log Ingestion 60-70% di HP lapangan!)
     // - master_armada & master_units memakai TTL Cache 6 jam + Sync Manual (tanpa WAL overhead di semua HP)
     // - Operator LT hanya subscribe jobs_lt & job_history_lt (+ schedule_info_notes)
@@ -3400,6 +3415,8 @@ function teardownSupabaseSession() {
     window._initialBootJobsPending = false;
     window._initialBootHistoryPending = false;
     window._initialBootHistoryPromise = null;
+    window._unitsVerifiedThisBoot = false;
+    window._unitsLastVerifiedAt = 0;
     const statusEl = document.getElementById('header-db-status');
     if (statusEl) statusEl.textContent = 'Siap';
   } catch (e) { }
@@ -3574,6 +3591,56 @@ function emitJobBroadcastSignal(id, action = 'UPDATE', table = 'jobs', jobData =
 }
 window.emitJobBroadcastSignal = emitJobBroadcastSignal;
 
+function _applyMasterUnitChangeBroadcast(payload) {
+  try {
+    const { lambung, cluster, lokasi, clearArmada, updatedAt, sender } = payload || {};
+    if (sender && sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return false;
+    const cleanLb = String(lambung || '').trim().toUpperCase();
+    if (!cleanLb) return false;
+    const unitTs = updatedAt || new Date().toISOString();
+    if (!Array.isArray(state.masterUnits)) state.masterUnits = [];
+    const muIdx = state.masterUnits.findIndex(u => (u.lambung || u.no_lambung || '').trim().toUpperCase() === cleanLb);
+    if (muIdx !== -1) {
+      if (cluster) state.masterUnits[muIdx].cluster = cluster;
+      if (lokasi) state.masterUnits[muIdx].lokasi = lokasi;
+      state.masterUnits[muIdx].updatedAt = unitTs;
+    }
+    if (typeof safeSaveMasterUnitsToStorage === 'function') {
+      safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+    }
+    if (typeof propagateUnitLocationAndCluster === 'function') {
+      propagateUnitLocationAndCluster(cleanLb, cluster || '', lokasi || '', false, Boolean(clearArmada));
+    }
+    if (typeof debouncedRefreshUI === 'function') debouncedRefreshUI();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+window._applyMasterUnitChangeBroadcast = _applyMasterUnitChangeBroadcast;
+
+function emitMasterUnitBroadcastSignal(lambung, cluster, lokasi, clearArmada = false, updatedAt = '') {
+  try {
+    const cleanLb = String(lambung || '').trim().toUpperCase();
+    if (!cleanLb) return;
+    const payload = {
+      lambung: cleanLb,
+      cluster: cluster ? String(cluster).trim().replace(/^KGU\s+/i, '') : '',
+      lokasi: lokasi ? String(lokasi).trim().toUpperCase() : '',
+      clearArmada: Boolean(clearArmada),
+      updatedAt: updatedAt || new Date().toISOString(),
+      sender: (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : 'cli_web')
+    };
+    if (realtimeChannel && isRealtimeSubscribed) {
+      realtimeChannel.send({ type: 'broadcast', event: 'MASTER_UNIT_CHANGE', payload }).catch(() => { });
+    }
+    if (realtimeBroadcastBus) {
+      realtimeBroadcastBus.postMessage({ type: 'MASTER_UNIT_CHANGE', ...payload });
+    }
+  } catch (e) { }
+}
+window.emitMasterUnitBroadcastSignal = emitMasterUnitBroadcastSignal;
+
 function emitJobClosedBroadcast(histRecord, deleteIds = [], isWt = false) {
   try {
     if (!histRecord || (!histRecord.id && !histRecord.job_id)) return;
@@ -3635,6 +3702,12 @@ try {
         if (applied) {
           if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
           debouncedRefreshUI();
+        }
+        return;
+      }
+      if (data && data.type === 'MASTER_UNIT_CHANGE' && data.lambung) {
+        if (typeof _applyMasterUnitChangeBroadcast === 'function') {
+          _applyMasterUnitChangeBroadcast(data);
         }
         return;
       }

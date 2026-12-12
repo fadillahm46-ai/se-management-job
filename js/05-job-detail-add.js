@@ -1407,6 +1407,7 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
   if (!cleanLambung) return 0;
 
   // Normalisasi cluster & lokasi pit
+  const nowIso = new Date().toISOString();
   let targetCluster = newCluster ? String(newCluster).trim().replace(/^KGU\s+/i, '') : '';
   const targetLokasi = newLokasi ? String(newLokasi).trim().toUpperCase() : '';
 
@@ -1433,6 +1434,7 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
     if (targetLokasi) state.masterUnits[unitIdx].lokasi = targetLokasi;
     state.masterUnits[unitIdx].lambung = cleanLambung;
     state.masterUnits[unitIdx].no_lambung = cleanLambung;
+    state.masterUnits[unitIdx].updatedAt = nowIso;
     if (!state.masterUnits[unitIdx].type || state.masterUnits[unitIdx].type === 'Unit') {
       state.masterUnits[unitIdx].type = detectedType;
       state.masterUnits[unitIdx].type_model = detectedType;
@@ -1448,12 +1450,18 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
       kategori: 'coal',
       cluster: targetCluster || 'Selatan',
       lokasi: targetLokasi || 'Pit Area',
-      statusAktif: true
+      statusAktif: true,
+      updatedAt: nowIso
     });
   }
-  safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
-  safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
-  safeStorage.setItem('SE_MASTER_UNITS_VER', 'v4_cluster_sync');
+  if (typeof safeSaveMasterUnitsToStorage === 'function') {
+    safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: Boolean(updateSupabase) });
+  } else {
+    safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+    safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
+    safeStorage.setItem('SE_MASTER_UNITS_VER', 'v4_cluster_sync');
+    if (updateSupabase) safeStorage.removeItem('SE_MASTER_UNITS_FP');
+  }
 
   // 2. Propagasi serentak ke SEMUA job aktif di memori (globalDataCache, Shift 1, Shift 2, Washing 1 & 2, LT, WT, Unscheduled)
   let updatedJobCount = 0;
@@ -1520,6 +1528,8 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
 
         if (effectiveTargetCluster) j.cluster = effectiveTargetCluster;
         if (targetLokasi) j.lokasi = targetLokasi;
+        j.updatedAt = nowIso;
+        j.updated_at = nowIso;
         if (j.id) affectedJobsMap.set(String(j.id), j);
         updatedJobCount++;
       }
@@ -1551,7 +1561,6 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
   // 3. Sinkronkan ke Supabase Cloud (tabel master_units & tabel fisik jobs_lt / jobs_wt untuk unit tersebut)
   if (updateSupabase && state.supabaseClient) {
     try {
-      const nowIso = new Date().toISOString();
       const unitUpdateData = { updated_at: nowIso };
       if (targetCluster) unitUpdateData.cluster = targetCluster;
       if (targetLokasi) unitUpdateData.lokasi = targetLokasi;
@@ -1582,15 +1591,21 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
         const { data: upRows, error: upErr } = await state.supabaseClient
           .from('master_units')
           .upsert(fullPayload, { onConflict: 'no_lambung' })
-          .select('id, no_lambung');
+          .select('id, no_lambung, updated_at');
         if (upErr) {
           console.warn('[propagateUnitLocationAndCluster master_units upsert error]', upErr.message || upErr);
-        } else if (mu && Array.isArray(upRows) && upRows[0]?.id) {
-          mu.id = upRows[0].id;
-          safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+        } else if (mu && Array.isArray(upRows) && upRows[0]) {
+          if (upRows[0].id) mu.id = upRows[0].id;
+          mu.updatedAt = upRows[0].updated_at || nowIso;
+          if (typeof safeSaveMasterUnitsToStorage === 'function') {
+            safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+          } else {
+            safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+          }
         }
       };
 
+      const activeStatuses = ['scheduled', 'plan', 'pending', 'open', 'in_progress', '-', 'unscheduled'];
       const isNonRomClusterTarget = Boolean(targetCluster && normClusterKey(targetCluster) !== 'rom');
       const wtSyncPromises = [];
       if (isNonRomClusterTarget) {
@@ -1599,7 +1614,7 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
             .from('jobs_wt')
             .update(jobUpdateData)
             .ilike('no_lambung', cleanLambung)
-            .in('status', ['scheduled', 'plan', 'pending'])
+            .in('status', activeStatuses)
             .neq('cat', 'rom')
             .neq('id', excludeJobId ? String(excludeJobId) : '__NO_EXCLUDE__')
         );
@@ -1609,7 +1624,7 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
               .from('jobs_wt')
               .update({ lokasi: targetLokasi, updated_at: nowIso })
               .ilike('no_lambung', cleanLambung)
-              .in('status', ['scheduled', 'plan', 'pending'])
+              .in('status', activeStatuses)
               .eq('cat', 'rom')
               .neq('id', excludeJobId ? String(excludeJobId) : '__NO_EXCLUDE__')
           );
@@ -1620,12 +1635,12 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
             .from('jobs_wt')
             .update(jobUpdateData)
             .ilike('no_lambung', cleanLambung)
-            .in('status', ['scheduled', 'plan', 'pending'])
+            .in('status', activeStatuses)
             .neq('id', excludeJobId ? String(excludeJobId) : '__NO_EXCLUDE__')
         );
       }
 
-      await Promise.allSettled([
+      const settledRes = await Promise.allSettled([
         // Perbarui tabel master_units di cloud
         syncMasterUnitRow(),
         // Perbarui seluruh jadwal aktif unit ini di tabel fisik jobs_lt & jobs_wt (HANYA job yang BELUM selesai)
@@ -1633,10 +1648,21 @@ async function propagateUnitLocationAndCluster(noLambung, newCluster, newLokasi,
           .from('jobs_lt')
           .update(jobUpdateData)
           .ilike('no_lambung', cleanLambung)
-          .in('status', ['scheduled', 'plan', 'pending'])
+          .in('status', activeStatuses)
           .neq('id', excludeJobId ? String(excludeJobId) : '__NO_EXCLUDE__'),
         ...wtSyncPromises
       ]);
+      settledRes.forEach((res, idx) => {
+        if (res.status === 'rejected') {
+          console.warn(`[propagateUnitLocationAndCluster query #${idx} rejected]`, res.reason);
+        } else if (res.value && res.value.error) {
+          console.warn(`[propagateUnitLocationAndCluster query #${idx} error]`, res.value.error.message || res.value.error);
+        }
+      });
+
+      if (typeof emitMasterUnitBroadcastSignal === 'function') {
+        emitMasterUnitBroadcastSignal(cleanLambung, targetCluster, targetLokasi, anyArmadaCleared, nowIso);
+      }
 
       // Pancarkan sinyal realtime untuk setiap job aktif yang berubah agar HP/Komputer lain langsung sinkron
       for (const [jid, jObj] of affectedJobsMap.entries()) {
@@ -1704,6 +1730,7 @@ async function syncMasterUnitLocation(noLambung, newCluster, newLokasi) {
 window.syncMasterUnitLocation = syncMasterUnitLocation;
 
 function alignJobsWithMasterUnits() {
+  if (state.supabaseClient && !window._unitsVerifiedThisBoot) return 0;
   if (!Array.isArray(state.masterUnits) || state.masterUnits.length === 0) return 0;
   const masterMap = new Map();
   state.masterUnits.forEach(u => {
@@ -1713,7 +1740,8 @@ function alignJobsWithMasterUnits() {
       masterMap.set(lb, {
         cluster: u.cluster ? String(u.cluster).trim().replace(/^KGU\s+/i, '') : '',
         lokasi: u.lokasi && u.lokasi !== '-' ? String(u.lokasi).trim().toUpperCase() : '',
-        type: u.type || u.type_model || ''
+        type: u.type || u.type_model || '',
+        updatedAt: u.updatedAt || u.updated_at || ''
       });
     }
   });
@@ -1735,6 +1763,17 @@ function alignJobsWithMasterUnits() {
       if (!lb) return;
       const m = masterMap.get(lb);
       if (m) {
+        // Jangan timpa job cloud yang lebih baru (> 2 detik) daripada timestamp Master Unit lokal
+        const jobTs = Date.parse(j.updatedAt || j.updated_at || '');
+        const masterTs = Date.parse(m.updatedAt || '');
+        const isJobNewer = Number.isFinite(jobTs) && Number.isFinite(masterTs) && (jobTs > masterTs + 2000);
+        if (isJobNewer) {
+          if (m.type && (!j.typeUnit || j.typeUnit === 'Unit')) {
+            j.typeUnit = m.type;
+            alignedCount++;
+          }
+          return;
+        }
         let changed = false;
         const isRomJob = (String(j.cat || '').toLowerCase().trim() === 'rom');
         if (!isRomJob && m.cluster && j.cluster !== m.cluster) {
@@ -1777,7 +1816,6 @@ function alignJobsWithMasterUnits() {
   if (alignedCount > 0) {
     console.log(`[alignJobsWithMasterUnits] ${alignedCount} job otomatis diselaraskan dengan Data Master.`);
     if (typeof safeSaveTrimmedJobsToStorage === 'function') safeSaveTrimmedJobsToStorage();
-    if (typeof saveDatabaseSync === 'function') saveDatabaseSync();
   }
   return alignedCount;
 }
@@ -1859,10 +1897,13 @@ async function saveMpLocationUpdate(e) {
     const isClusterChanged = Boolean(oldParent && newParent && oldParent.toLowerCase() !== newParent.toLowerCase());
 
     // 2. Terapkan pembaruan lokal secara instan (Optimistic UI) pada job saat ini
+    const nowIso = new Date().toISOString();
     job.cluster = newCluster;
     job.lokasi = newLokasi;
     job.waktu = newWaktu;
     job.waktu_rencana = newWaktu;
+    job.updatedAt = nowIso;
+    job.updated_at = nowIso;
     if (isClusterChanged) {
       job.armada = '-';
       job.ltUnit = '-';
@@ -1885,6 +1926,9 @@ async function saveMpLocationUpdate(e) {
     if (window.globalDataCache && window.globalDataCache.jobs && job.id) {
       window.globalDataCache.jobs.set(String(job.id), job);
     }
+    if (typeof safeSaveTrimmedJobsToStorage === 'function') {
+      safeSaveTrimmedJobsToStorage();
+    }
 
     // Perbarui teks "Waktu Sebelumnya" di dalam modal langsung
     if (waktuSchEl) {
@@ -1898,6 +1942,7 @@ async function saveMpLocationUpdate(e) {
     }
 
     // 3. Sinkronkan waktu & lokasi penugasan khusus job ini ke tabel fisik jobs_lt / jobs_wt di Supabase
+    let jobUpErr = null;
     if (state.supabaseClient) {
       try {
         const isWtJob = String(job.id || '').startsWith('WT') || job.targetType === 'WT' || ['coal', 'rom', 'non_coal'].includes(job.cat);
@@ -1906,7 +1951,7 @@ async function saveMpLocationUpdate(e) {
           cluster: newCluster,
           lokasi: newLokasi,
           waktu_rencana: newWaktu,
-          updated_at: new Date().toISOString()
+          updated_at: nowIso
         };
         if (isClusterChanged) {
           jobRowUpdate.armada_unit = '-';
@@ -1914,12 +1959,18 @@ async function saveMpLocationUpdate(e) {
           jobRowUpdate.mp1 = '-';
           jobRowUpdate.mp2 = '-';
         }
-        await state.supabaseClient
+        const { error: upErr } = await state.supabaseClient
           .from(targetTable)
           .update(jobRowUpdate)
           .eq('id', job.id);
-        console.log(`[Supabase Job Update OK] Table ${targetTable} Job ${job.id} waktu: ${newWaktu}, cluster: ${newCluster}`);
+        if (upErr) {
+          jobUpErr = upErr;
+          console.warn('[Supabase saveMpLocationUpdate update error]', upErr.message || upErr);
+        } else {
+          console.log(`[Supabase Job Update OK] Table ${targetTable} Job ${job.id} waktu: ${newWaktu}, cluster: ${newCluster}`);
+        }
       } catch (err) {
+        jobUpErr = err;
         console.warn('[Supabase saveMpLocationUpdate error]', err);
       }
     }
@@ -1930,7 +1981,7 @@ async function saveMpLocationUpdate(e) {
       job.noLambung = targetLambung;
       job.no_lambung = targetLambung;
       try {
-        await propagateUnitLocationAndCluster(targetLambung, newCluster, newLokasi, true, isClusterChanged);
+        await propagateUnitLocationAndCluster(targetLambung, newCluster, newLokasi, true, isClusterChanged, jobUpErr ? null : job.id);
       } catch (mErr) {
         console.warn('[propagateUnitLocationAndCluster error]', mErr);
       }
@@ -2107,11 +2158,13 @@ async function registerOrUpdateMasterUnit(unitData) {
   const cleanLambung = unitData.lambung.trim().toUpperCase();
   if (!state.masterUnits) state.masterUnits = [];
 
+  const nowUnitIso = new Date().toISOString();
   let u = state.masterUnits.find(item => (item.lambung || '').toUpperCase() === cleanLambung);
   if (u) {
     if (unitData.type && unitData.type !== 'Unit') u.type = unitData.type;
     if (unitData.cluster) u.cluster = unitData.cluster;
     if (unitData.lokasi && unitData.lokasi !== '-') u.lokasi = unitData.lokasi;
+    u.updatedAt = nowUnitIso;
     // Kategori master unit adalah atribut permanen (Coal/Non-Coal) yang tidak boleh ditimpa dari transaksi jadwal harian/order
     if (unitData.forceUpdateCategory && unitData.kategori) {
       u.kategori = unitData.kategori;
@@ -2124,11 +2177,16 @@ async function registerOrUpdateMasterUnit(unitData) {
       kategori: unitData.kategori || 'coal',
       cluster: unitData.cluster || 'Selatan',
       lokasi: unitData.lokasi || 'Pit Area',
-      statusAktif: true
+      statusAktif: true,
+      updatedAt: nowUnitIso
     };
     state.masterUnits.push(u);
   }
-  safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+  if (typeof safeSaveMasterUnitsToStorage === 'function') {
+    safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+  } else {
+    safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+  }
 
   // Sinkronkan ke Supabase tabel master_units jika online
   if (state.supabaseClient) {
@@ -2141,7 +2199,7 @@ async function registerOrUpdateMasterUnit(unitData) {
         lokasi: u.lokasi || 'Pit Area',
         status: u.statusAktif ? 'Operasi' : 'Breakdown',
         status_aktif: u.statusAktif !== false,
-        updated_at: new Date().toISOString()
+        updated_at: nowUnitIso
       };
       if (u.id && !String(u.id).startsWith('U-') && !String(u.id).startsWith('UNIT-')) {
         payload.id = u.id;
@@ -2149,10 +2207,15 @@ async function registerOrUpdateMasterUnit(unitData) {
       const { data, error } = await state.supabaseClient
         .from('master_units')
         .upsert(payload, { onConflict: 'no_lambung' })
-        .select('id, no_lambung');
-      if (!error && Array.isArray(data) && data[0]?.id) {
-        u.id = data[0].id;
-        safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+        .select('id, no_lambung, updated_at');
+      if (!error && Array.isArray(data) && data[0]) {
+        if (data[0].id) u.id = data[0].id;
+        u.updatedAt = data[0].updated_at || nowUnitIso;
+        if (typeof safeSaveMasterUnitsToStorage === 'function') {
+          safeSaveMasterUnitsToStorage({ updateTs: true, invalidateFp: true });
+        } else {
+          safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+        }
       }
       console.log('[registerOrUpdateMasterUnit OK]', cleanLambung);
     } catch (err) {

@@ -921,6 +921,7 @@ function renderWashChecklistPreviewTable() {
   }
 
   tbody.innerHTML = '';
+  const dataFrag = document.createDocumentFragment();
   pageItems.forEach((r, idx) => {
     const isSelected = state.selectedWashChecklistPreviewIds?.has(r.tempId);
     const tr = document.createElement('tr');

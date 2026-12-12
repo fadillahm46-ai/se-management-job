@@ -5453,26 +5453,39 @@ async function loadUnitsFromSupabase(force = false, showToastAlert = false) {
     }
   }
 
-  // TTL Cache 6 Jam Murni (0 HTTP request & 0 Log Ingestion saat buka/reload web; force=true untuk Sync Manual)
+  // In-memory session guard (60 dtk jika sudah diverifikasi pada boot ini) + 1-row Fingerprint Check saat boot/refresh
   const MASTER_UNITS_CACHE_VER = 'v4_cluster_sync';
-  const MASTER_UNITS_TTL_MS = 6 * 60 * 60 * 1000;
-  const lastUnitsTs = Number(safeStorage.getItem('SE_MASTER_UNITS_TS') || 0);
-  if (!force && safeStorage.getItem('SE_MASTER_UNITS_VER') === MASTER_UNITS_CACHE_VER && Array.isArray(state.masterUnits) && state.masterUnits.length > 0 && lastUnitsTs > 0 && (Date.now() - lastUnitsTs < MASTER_UNITS_TTL_MS)) {
+  const hasValidUnitsCache = (
+    safeStorage.getItem('SE_MASTER_UNITS_VER') === MASTER_UNITS_CACHE_VER &&
+    Array.isArray(state.masterUnits) &&
+    state.masterUnits.length > 0
+  );
+  if (!force && window._unitsVerifiedThisBoot && Array.isArray(state.masterUnits) && state.masterUnits.length > 0 && (Date.now() - (window._unitsLastVerifiedAt || 0) < 60000)) {
     state._unitsLoadedFromSupabase = true;
-    console.log('[Supabase TTL OK] Master Units fresh di lokal (0 request):', state.masterUnits.length, 'unit');
+    console.log('[Supabase Session OK] Master Units terverifikasi pada boot ini (0 request):', state.masterUnits.length, 'unit');
     return true;
   }
 
-  // Cek Fingerprint Server hanya bila TTL habis (atau force=false saat cache kedaluwarsa)
+  // Cek Fingerprint Server saat boot/refresh (0.2 KB, 1 indexed row) agar update dari perangkat/tab lain langsung terdeteksi
   let pendingUnitsFp = null;
   if (!force && typeof checkSupabaseTableFingerprint === 'function') {
     const fp = await checkSupabaseTableFingerprint('SE_MASTER_UNITS_FP', [{ table: 'master_units', tsCol: 'updated_at' }]);
     if (fp.ok) pendingUnitsFp = fp.signature;
-    if (safeStorage.getItem('SE_MASTER_UNITS_VER') === MASTER_UNITS_CACHE_VER && Array.isArray(state.masterUnits) && state.masterUnits.length > 0 && fp.ok && fp.match) {
-      try { safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now())); } catch (eTs) { }
+    if (hasValidUnitsCache && fp.ok && fp.match) {
+      window._unitsVerifiedThisBoot = true;
+      window._unitsLastVerifiedAt = Date.now();
       state._unitsLoadedFromSupabase = true;
+      try { safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now())); } catch (eTs) { }
+      if (typeof alignJobsWithMasterUnits === 'function') {
+        const alignedNow = alignJobsWithMasterUnits();
+        if (alignedNow > 0 && typeof refreshActiveTable === 'function') refreshActiveTable();
+      }
       console.log('[Supabase Fingerprint OK] Master Units identik dengan server:', state.masterUnits.length, 'unit');
       return true;
+    }
+    if (!fp.ok && Array.isArray(state.masterUnits) && state.masterUnits.length > 0) {
+      console.warn('[Supabase Fingerprint Skip] Gagal verifikasi master_units (offline), cache lokal dipertahankan tanpa menimpa cloud.');
+      return false;
     }
   }
 
@@ -5520,7 +5533,8 @@ async function loadUnitsFromSupabase(force = false, showToastAlert = false) {
         kategori: (u.kategori || 'coal').toLowerCase(),
         cluster: u.cluster || 'Selatan',
         lokasi: u.lokasi || 'Pit Area',
-        statusAktif: (u.status_aktif !== false && u.status !== 'Breakdown')
+        statusAktif: (u.status_aktif !== false && u.status !== 'Breakdown'),
+        updatedAt: u.updated_at || u.updatedAt || ''
       }));
 
       // Urutkan alfabetis berdasarkan no_lambung
@@ -5528,17 +5542,28 @@ async function loadUnitsFromSupabase(force = false, showToastAlert = false) {
 
       state.masterUnits = formatted;
       state._unitsLoadedFromSupabase = true;
-      const unitsSavedOk = safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
-      safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
-      safeStorage.setItem('SE_MASTER_UNITS_VER', MASTER_UNITS_CACHE_VER);
+      window._unitsVerifiedThisBoot = true;
+      window._unitsLastVerifiedAt = Date.now();
+      const unitsSavedOk = (typeof safeSaveMasterUnitsToStorage === 'function')
+        ? safeSaveMasterUnitsToStorage({ updateTs: true })
+        : safeStorage.setItem('SE_MASTER_UNITS', JSON.stringify(state.masterUnits));
+      if (!unitsSavedOk || typeof safeSaveMasterUnitsToStorage !== 'function') {
+        if (unitsSavedOk) {
+          safeStorage.setItem('SE_MASTER_UNITS_TS', String(Date.now()));
+          safeStorage.setItem('SE_MASTER_UNITS_VER', MASTER_UNITS_CACHE_VER);
+        }
+      }
       if (unitsSavedOk && pendingUnitsFp) {
         saveSupabaseFingerprint('SE_MASTER_UNITS_FP', pendingUnitsFp);
-      } else if (!unitsSavedOk) {
+      } else if (!unitsSavedOk || (force && !pendingUnitsFp)) {
         safeStorage.removeItem('SE_MASTER_UNITS_FP');
       }
 
       if (typeof alignJobsWithMasterUnits === 'function') {
-        alignJobsWithMasterUnits();
+        const alignedNow = alignJobsWithMasterUnits();
+        if (alignedNow > 0 && typeof refreshActiveTable === 'function') {
+          refreshActiveTable();
+        }
       }
 
       if (state.masterActiveSection === 'units' && typeof renderMasterUnitsTable === 'function') {
