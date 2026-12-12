@@ -2557,10 +2557,10 @@
               </button>
             </div>
 
-            <!-- Tombol Upload (Khusus Admin SCH Air Cleaner), Unduh, Salin SCH, dan Edit/Hapus Masal di Header Menu Kanan -->
+            <!-- Tombol Upload (Khusus Admin SCH Air Cleaner & Top Up Oil), Unduh, Salin SCH, dan Edit/Hapus Masal di Header Menu Kanan -->
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <button type="button" id="btn-upload-sch-aircleaner" onclick="openUploadSchAirCleanerModal()"
-                title="Upload Excel daftar No Unit untuk didaftarkan otomatis ke SCH Air Cleaner (Admin)"
+                title="Upload Excel daftar No Unit untuk didaftarkan otomatis ke SCH (Admin)"
                 class="hidden px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs items-center space-x-1.5 transition shadow-2xs cursor-pointer">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -2772,8 +2772,18 @@
               </button>
             </div>
 
-            <!-- Tombol Unduh, Salin SCH, dan Edit/Hapus Masal di Header Menu Kanan Sesuai Permintaan Pengguna -->
-            <div class="flex items-center space-x-2 shrink-0">
+            <!-- Tombol Upload (Khusus Admin SCH Washing Non-Coal), Unduh, Salin SCH, dan Edit/Hapus Masal di Header Menu Kanan Sesuai Permintaan Pengguna -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" id="btn-upload-sch-wt" onclick="openUploadSchAirCleanerModal('non_coal')"
+                title="Upload Excel daftar No Unit untuk didaftarkan otomatis ke SCH Washing Non-Coal (Admin)"
+                class="hidden px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs items-center space-x-1.5 transition shadow-2xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12">
+                  </path>
+                </svg>
+                <span>Upload Excel</span>
+              </button>
               <button type="button" onclick="downloadExcelData('WT')"
                 title="Unduh data tabel dalam format Excel (.xlsx)"
                 class="btn-export-excel px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1.5 transition shadow-2xs cursor-pointer">
@@ -7499,21 +7509,6 @@
             class="w-10 h-10 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4">
-              </path>
-            </svg>
-          </div>
-          <span class="font-extrabold text-slate-900 text-xs flex items-center space-x-1">
-            <span>Input Ceklist Washing</span>
-            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
-            </svg>
-          </span>
-        </a>
-
-        <!-- Monitoring Ceklist (Khusus Washingman) -->
-        <button type="button" id="more-mp-modal-wash-checklist-monitor"
           onclick="selectMoreMenuTab('wash-checklist-monitor')"
           class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/70 hover:border-emerald-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs col-span-1">
           <div
@@ -9415,8 +9410,7 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-extrabold text-slate-900 truncate">Upload Excel SCH Air Cleaner</h3>
-            <p class="text-[11px] text-slate-500">Isi kolom <b>Waktu</b> dan <b>Unit</b> sesuai template — tipe, cluster, lokasi, armada &amp; personil otomatis dibaca dari Master &amp; Roster.</p>
+            <h3 id="sch-upload-modal-title" class="text-sm font-extrabold text-slate-900 truncate">Upload Excel SCH Air Cleaner</h3>
           </div>
         </div>
         <button type="button" onclick="closeUploadSchAirCleanerModal()"
@@ -9448,7 +9442,6 @@
               onchange="handleAcSchExcelFileChange(event)">
             <div class="min-w-0">
               <p id="ac-sch-upload-filename" class="text-xs font-bold text-slate-700 truncate">Belum ada file dipilih (.xlsx / .xls / .csv)</p>
-              <p class="text-[10px] text-slate-500">Format tabel: kolom <b>WAKTU</b> &amp; <b>UNIT</b> (daftar waktu rencana tersedia di Sheet 2 Template).</p>
             </div>
           </div>
           <button type="button" onclick="downloadAcSchUploadTemplate()"

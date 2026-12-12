@@ -766,6 +766,7 @@ function switchWtCategory(cat) {
       }
     }
   });
+  if (typeof syncAcSchUploadButtonVisibility === 'function') syncAcSchUploadButtonVisibility();
   if (window._pendingWtCatSwitchRaf) {
     cancelAnimationFrame(window._pendingWtCatSwitchRaf);
     window._pendingWtCatSwitchRaf = null;
@@ -878,6 +879,7 @@ function renderWtScheduleTable() {
     ? getEffectiveFilterValue('wt-schedule', 'wt-filter-cluster', state.watertruckState.filterCluster || 'ALL')
     : (clusterFilterEl?.value || 'ALL');
   const activeCat = state.watertruckState.activeCategory;
+  if (typeof syncAcSchUploadButtonVisibility === 'function') syncAcSchUploadButtonVisibility();
   const isWashingCoal = (activeCat === 'coal');
   const isWashingRom = (activeCat === 'rom');
   const isNonCoal = (activeCat === 'non_coal');

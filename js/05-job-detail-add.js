@@ -2935,30 +2935,106 @@ window.handleArmadaSelectChange = handleArmadaSelectChange;
 // =========================================================================
 let _acSchUploadRawUnits = [];
 let _acSchUploadPreviewRows = [];
+let _schUploadActiveCat = 'aircleaner';
+
+const SCH_UPLOAD_CAT_META = {
+  aircleaner: {
+    cat: 'aircleaner',
+    targetType: 'LT',
+    jobType: 'sch_lt',
+    label: 'SCH Air Cleaner',
+    templateFile: 'Template_Upload_SCH_AirCleaner.xlsx',
+    sheetName: 'SCH_AIR_CLEANER',
+    idPrefix: 'LT-CAC',
+    defaultWaktu: '08:00 s/d 09:00',
+    allowRomCluster: false
+  },
+  topup: {
+    cat: 'topup',
+    targetType: 'LT',
+    jobType: 'sch_lt',
+    label: 'SCH Top Up Oil',
+    templateFile: 'Template_Upload_SCH_TopUpOil.xlsx',
+    sheetName: 'SCH_TOP_UP_OIL',
+    idPrefix: 'LT-TUO',
+    defaultWaktu: '08:00 s/d 09:00',
+    allowRomCluster: true
+  },
+  non_coal: {
+    cat: 'non_coal',
+    targetType: 'WT',
+    jobType: 'sch_wt',
+    label: 'SCH Washing Non-Coal',
+    templateFile: 'Template_Upload_SCH_WashingNonCoal.xlsx',
+    sheetName: 'SCH_WASHING_NON_COAL',
+    idPrefix: 'WT-WNC',
+    defaultWaktu: '05:00 s/d 16:45',
+    allowRomCluster: false
+  }
+};
+
+function _getSchUploadMeta(cat = _schUploadActiveCat) {
+  const clean = String(cat || '').toLowerCase().trim();
+  if (clean === 'topup' || clean === 'topup_oil' || clean === 'top_up') return SCH_UPLOAD_CAT_META.topup;
+  if (clean === 'non_coal' || clean === 'noncoal' || clean === 'wnc') return SCH_UPLOAD_CAT_META.non_coal;
+  return SCH_UPLOAD_CAT_META.aircleaner;
+}
 
 function syncAcSchUploadButtonVisibility() {
-  const btn = document.getElementById('btn-upload-sch-aircleaner');
-  if (!btn) return;
   const isAdmin = (state.currentUser?.role === 'admin');
-  const isAcCat = (state.lubetruckState?.activeCategory === 'aircleaner');
-  if (isAdmin && isAcCat) {
-    btn.classList.remove('hidden');
-    btn.classList.add('flex');
-  } else {
-    btn.classList.add('hidden');
-    btn.classList.remove('flex');
+
+  const btnLt = document.getElementById('btn-upload-sch-aircleaner');
+  if (btnLt) {
+    const ltCat = state.lubetruckState?.activeCategory;
+    const showLt = isAdmin && (ltCat === 'aircleaner' || ltCat === 'topup');
+    if (showLt) {
+      btnLt.classList.remove('hidden');
+      btnLt.classList.add('flex');
+      btnLt.title = ltCat === 'topup'
+        ? 'Upload Excel daftar No Unit untuk didaftarkan otomatis ke SCH Top Up Oil (Admin)'
+        : 'Upload Excel daftar No Unit untuk didaftarkan otomatis ke SCH Air Cleaner (Admin)';
+    } else {
+      btnLt.classList.add('hidden');
+      btnLt.classList.remove('flex');
+    }
+  }
+
+  const btnWt = document.getElementById('btn-upload-sch-wt');
+  if (btnWt) {
+    const wtCat = state.watertruckState?.activeCategory;
+    const showWt = isAdmin && (wtCat === 'non_coal');
+    if (showWt) {
+      btnWt.classList.remove('hidden');
+      btnWt.classList.add('flex');
+    } else {
+      btnWt.classList.add('hidden');
+      btnWt.classList.remove('flex');
+    }
   }
 }
 window.syncAcSchUploadButtonVisibility = syncAcSchUploadButtonVisibility;
 
-function openUploadSchAirCleanerModal() {
+function openUploadSchAirCleanerModal(explicitCat = null) {
   if (state.currentUser?.role !== 'admin') {
-    showToast('Akses ditolak: Hanya Admin yang dapat mengupload SCH Air Cleaner.', 'warning');
+    showToast('Akses ditolak: Hanya Admin yang dapat mengupload jadwal SCH.', 'warning');
     return;
   }
+
+  let resolvedCat = explicitCat;
+  if (!resolvedCat || !['aircleaner', 'topup', 'non_coal'].includes(String(resolvedCat))) {
+    if (state.activeTab === 'wt-schedule') {
+      resolvedCat = 'non_coal';
+    } else {
+      resolvedCat = (state.lubetruckState?.activeCategory === 'topup') ? 'topup' : 'aircleaner';
+    }
+  }
+  const meta = _getSchUploadMeta(resolvedCat);
+  _schUploadActiveCat = meta.cat;
+
   _acSchUploadRawUnits = [];
   _acSchUploadPreviewRows = [];
 
+  const titleEl = document.getElementById('sch-upload-modal-title');
   const dateInp = document.getElementById('ac-upload-target-date');
   const fileInp = document.getElementById('ac-sch-excel-file-input');
   const fnameEl = document.getElementById('ac-sch-upload-filename');
@@ -2968,7 +3044,11 @@ function openUploadSchAirCleanerModal() {
   const btnConfirm = document.getElementById('btn-confirm-upload-sch-ac');
   const noteEl = document.getElementById('ac-sch-upload-footer-note');
 
-  const curDate = document.getElementById('lt-filter-date')?.value || state.lubetruckState?.filterDate || getEffectiveTodayString();
+  const curDate = (meta.targetType === 'WT')
+    ? (document.getElementById('wt-filter-date')?.value || state.watertruckState?.filterDate || getEffectiveTodayString())
+    : (document.getElementById('lt-filter-date')?.value || state.lubetruckState?.filterDate || getEffectiveTodayString());
+
+  if (titleEl) titleEl.textContent = `Upload Excel ${meta.label}`;
   if (dateInp) dateInp.value = curDate;
   if (fileInp) fileInp.value = '';
   if (fnameEl) fnameEl.textContent = 'Belum ada file dipilih (.xlsx / .xls / .csv)';
@@ -2987,55 +3067,68 @@ function closeUploadSchAirCleanerModal() {
 }
 window.closeUploadSchAirCleanerModal = closeUploadSchAirCleanerModal;
 
+function _getSchUploadTimePresets(cat = _schUploadActiveCat) {
+  const meta = _getSchUploadMeta(cat);
+  const raw = (typeof SCHEDULED_TIME_PRESETS !== 'undefined' && SCHEDULED_TIME_PRESETS[meta.cat])
+    ? SCHEDULED_TIME_PRESETS[meta.cat]
+    : null;
+  const shift1 = Array.isArray(raw?.shift1) ? raw.shift1 : (meta.cat === 'non_coal' ? ['05:00 s/d 16:45'] : ['08:00 s/d 09:00', '12:00 s/d 13:00', '16:00 s/d 16:12']);
+  const shift2 = Array.isArray(raw?.shift2) ? raw.shift2 : (meta.cat === 'non_coal' ? ['17:00 s/d 04:45'] : ['20:00 s/d 21:00', '00:00 s/d 01:00']);
+  const all = Array.isArray(raw?.all) ? raw.all : [...new Set([...shift1, ...shift2])];
+  return { shift1, shift2, all };
+}
+
 function downloadAcSchUploadTemplate() {
   if (typeof XLSX === 'undefined') {
     showToast('Library Excel belum siap.', 'error');
     return;
   }
-  const acPresets = (typeof SCHEDULED_TIME_PRESETS !== 'undefined' && SCHEDULED_TIME_PRESETS.aircleaner)
-    ? SCHEDULED_TIME_PRESETS.aircleaner
-    : {
-      shift1: ['08:00 s/d 09:00', '12:00 s/d 13:00', '16:00 s/d 16:12'],
-      shift2: ['20:00 s/d 21:00', '00:00 s/d 01:00']
-    };
+  const meta = _getSchUploadMeta(_schUploadActiveCat);
+  const presets = _getSchUploadTimePresets(meta.cat);
 
   // Sheet 1: Format Tabel WAKTU & UNIT
-  const wsMain = XLSX.utils.aoa_to_sheet([
-    ['WAKTU', 'UNIT'],
-    [acPresets.shift1[0] || '08:00 s/d 09:00', 'EX2168'],
-    [acPresets.shift1[1] || '12:00 s/d 13:00', 'D85185'],
-    [acPresets.shift2[0] || '20:00 s/d 21:00', 'CT2514']
-  ]);
+  const sampleRows = (meta.cat === 'non_coal')
+    ? [
+        ['WAKTU', 'UNIT'],
+        [presets.shift1[0] || '05:00 s/d 16:45', 'EX2168'],
+        [presets.shift1[0] || '05:00 s/d 16:45', 'D85185'],
+        [presets.shift2[0] || '17:00 s/d 04:45', 'CT2514']
+      ]
+    : [
+        ['WAKTU', 'UNIT'],
+        [presets.shift1[0] || '08:00 s/d 09:00', 'EX2168'],
+        [presets.shift1[1] || presets.shift1[0] || '12:00 s/d 13:00', 'D85185'],
+        [presets.shift2[0] || '20:00 s/d 21:00', 'CT2514']
+      ];
+  const wsMain = XLSX.utils.aoa_to_sheet(sampleRows);
   wsMain['!cols'] = [{ wch: 22 }, { wch: 18 }];
 
   // Sheet 2: Daftar Waktu Rencana (Referensi)
   const refRows = [['WAKTU RENCANA', 'SHIFT', 'KETERANGAN']];
-  (acPresets.shift1 || []).forEach((w, idx) => {
-    refRows.push([w, 'Shift 1', idx === 0 ? 'Copy-paste nilai waktu ini ke kolom WAKTU di Sheet SCH_AIR_CLEANER' : '']);
+  presets.shift1.forEach((w, idx) => {
+    refRows.push([w, 'Shift 1', idx === 0 ? `Copy-paste nilai waktu ini ke kolom WAKTU di Sheet ${meta.sheetName}` : '']);
   });
-  (acPresets.shift2 || []).forEach((w) => {
+  presets.shift2.forEach((w) => {
     refRows.push([w, 'Shift 2', '']);
   });
   const wsRef = XLSX.utils.aoa_to_sheet(refRows);
-  wsRef['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 56 }];
+  wsRef['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 58 }];
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, wsMain, 'SCH_AIR_CLEANER');
+  XLSX.utils.book_append_sheet(wb, wsMain, meta.sheetName);
   XLSX.utils.book_append_sheet(wb, wsRef, 'DAFTAR_WAKTU_RENCANA');
-  XLSX.writeFile(wb, 'Template_Upload_SCH_AirCleaner.xlsx');
+  XLSX.writeFile(wb, meta.templateFile);
 }
 window.downloadAcSchUploadTemplate = downloadAcSchUploadTemplate;
 
-function _normalizeAcScheduleWaktu(rawVal) {
+function _normalizeAcScheduleWaktu(rawVal, cat = _schUploadActiveCat) {
   let s = String(rawVal ?? '').trim();
   if (!s) return '';
   // Hapus embel-embel "(Shift 1)" / "(Shift 2)" jika user menyalin beserta keterangan shift
   s = s.replace(/\s*\(?\s*shift\s*[12]\s*\)?/ig, '').trim();
   // Normalisasi pemisah titik jam (08.00 -> 08:00) dan strip (08:00 - 09:00 -> 08:00 s/d 09:00)
   const cleaned = s.replace(/(\d{1,2})\.(\d{2})/g, '$1:$2').replace(/\s*(?:-|–|—|sd|s\.d\.?|sampai)\s*/ig, ' s/d ').replace(/\s+/g, ' ').trim();
-  const presets = (typeof SCHEDULED_TIME_PRESETS !== 'undefined' && SCHEDULED_TIME_PRESETS.aircleaner?.all)
-    ? SCHEDULED_TIME_PRESETS.aircleaner.all
-    : ['08:00 s/d 09:00', '12:00 s/d 13:00', '16:00 s/d 16:12', '20:00 s/d 21:00', '00:00 s/d 01:00'];
+  const presets = _getSchUploadTimePresets(cat).all;
 
   const exact = presets.find(p => p.toLowerCase() === cleaned.toLowerCase());
   if (exact) return exact;
@@ -3053,11 +3146,12 @@ function _normalizeAcScheduleWaktu(rawVal) {
   return cleaned;
 }
 
-function _extractUnitCodesFromAcSheet(rows2d) {
+function _extractUnitCodesFromAcSheet(rows2d, cat = _schUploadActiveCat) {
   if (!Array.isArray(rows2d) || rows2d.length === 0) return [];
+  const meta = _getSchUploadMeta(cat);
   const UNIT_HEADER_PAT = /^(no\.?\s*unit|unit|no\.?\s*lambung|lambung|cn|code\s*number|eq|equipment|kode\s*unit|alat\s*berat)$/i;
   const WAKTU_HEADER_PAT = /^(waktu|waktu\s*rencana|jam|jam\s*rencana|time|jadwal\s*waktu|rencana\s*waktu)$/i;
-  const IGNORE_PAT = /^(no\.?|nomor|#|no\s*unit|unit|no\s*lambung|lambung|cn|code\s*number|eq|equipment|waktu|waktu\s*rencana|jam|daftar.*|schedule.*|sch.*|air\s*cleaner.*|tanggal.*|shift.*|cluster.*|lokasi.*|total.*|-)$/i;
+  const IGNORE_PAT = /^(no\.?|nomor|#|no\s*unit|unit|no\s*lambung|lambung|cn|code\s*number|eq|equipment|waktu|waktu\s*rencana|jam|daftar.*|schedule.*|sch.*|air\s*cleaner.*|top\s*up.*|washing.*|tanggal.*|shift.*|cluster.*|lokasi.*|total.*|-)$/i;
   const TIME_CELL_PAT = /\b\d{1,2}[:.]\d{2}\b/;
 
   let unitCol = -1;
@@ -3107,12 +3201,12 @@ function _extractUnitCodesFromAcSheet(rows2d) {
 
   const seen = new Set();
   const result = [];
-  let lastWaktu = '08:00 s/d 09:00';
+  let lastWaktu = meta.defaultWaktu;
 
   for (let r = startRow; r < rows2d.length; r++) {
     const row = Array.isArray(rows2d[r]) ? rows2d[r] : [];
     if (waktuCol >= 0) {
-      const parsedWaktu = _normalizeAcScheduleWaktu(row[waktuCol]);
+      const parsedWaktu = _normalizeAcScheduleWaktu(row[waktuCol], meta.cat);
       if (parsedWaktu) lastWaktu = parsedWaktu;
     }
     const rawCell = String(row[unitCol] ?? '').trim();
@@ -3127,7 +3221,7 @@ function _extractUnitCodesFromAcSheet(rows2d) {
         seen.add(cleanCode);
         result.push({
           unit: tok.toUpperCase().trim(),
-          waktu: lastWaktu || '08:00 s/d 09:00'
+          waktu: lastWaktu || meta.defaultWaktu
         });
       }
     });
@@ -3213,6 +3307,74 @@ function _getClusterActiveLtArmadas(clusterName) {
   return result.length > 0 ? result : ['LT2622', 'LT2530', 'LT2535'];
 }
 
+function _getClusterActiveWtArmadas(clusterName) {
+  const normCluster = String(clusterName || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
+  const normLower = normCluster.toLowerCase();
+  const armadaList = (Array.isArray(state.masterArmada) && state.masterArmada.length > 0)
+    ? state.masterArmada
+    : (typeof DEFAULT_MASTER_ARMADA !== 'undefined' ? DEFAULT_MASTER_ARMADA : []);
+
+  const isWorkshopArmada = (unitCode) => {
+    const uUp = String(unitCode || '').toUpperCase().trim();
+    if (!uUp) return false;
+    const rec = armadaList.find(a => String(a?.unit || '').toUpperCase().trim() === uUp);
+    if (rec) {
+      const cl = String(rec.cluster || '').toLowerCase();
+      const lok = String(rec.lokasi || '').toLowerCase();
+      if (cl.includes('workshop') || lok.includes('workshop')) return true;
+    }
+    return false;
+  };
+
+  const result = [];
+  const seen = new Set();
+  const pushUnique = (u) => {
+    const clean = String(u || '').toUpperCase().trim();
+    if (!clean || clean === '-' || clean === 'UNASSIGNED' || seen.has(clean)) return;
+    if (isWorkshopArmada(clean)) return;
+    seen.add(clean);
+    result.push(clean);
+  };
+
+  // 1. Prioritas urutan dari setting Armada WT per Cluster (state.clusterWtAssigned)
+  const assignedObj = state.clusterWtAssigned || {};
+  const assignedStr = assignedObj[normCluster]
+    || assignedObj[`KGU ${normCluster}`]
+    || assignedObj[normCluster.toUpperCase()]
+    || '';
+  if (assignedStr) {
+    assignedStr.split(',').forEach(s => pushUnique(s));
+  }
+
+  // 2. Lengkapi dari Master Armada WT yang aktif di cluster ini (kecualikan daerah Workshop)
+  armadaList.forEach(a => {
+    if (!a) return;
+    const tipeLow = String(a.typeUnit || a.tipe || '').toLowerCase();
+    const isWt = (tipeLow.includes('water') || tipeLow.includes('wt') || String(a.unit || '').toUpperCase().startsWith('WT'));
+    const isActive = (a.status !== 'Breakdown' && a.status !== 'Non-Aktif' && a.statusAktif !== false);
+    if (!isWt || !isActive) return;
+    const aCluster = String(a.cluster || '').replace(/^KGU\s+/i, '').trim().toLowerCase();
+    const aLokasi = String(a.lokasi || '').toLowerCase();
+    if (aCluster.includes('workshop') || aLokasi.includes('workshop')) return;
+    const aParent = (typeof getParentCluster === 'function') ? String(getParentCluster(a.cluster) || '').toLowerCase() : aCluster;
+    if (aCluster === normLower || aParent === normLower) {
+      pushUnique(a.unit);
+    }
+  });
+
+  // 3. Fallback jika cluster belum punya armada WT aktif
+  if (result.length === 0) {
+    armadaList.forEach(a => {
+      if (!a) return;
+      const tipeLow = String(a.typeUnit || a.tipe || '').toLowerCase();
+      const isWt = (tipeLow.includes('water') || tipeLow.includes('wt') || String(a.unit || '').toUpperCase().startsWith('WT'));
+      const isActive = (a.status !== 'Breakdown' && a.status !== 'Non-Aktif' && a.statusAktif !== false);
+      if (isWt && isActive) pushUnique(a.unit);
+    });
+  }
+  return result.length > 0 ? result : ['WT2610', 'WT2640', 'WT2644'];
+}
+
 function _resolveClusterLtDefaultArmada(clusterName) {
   return _getClusterActiveLtArmadas(clusterName)[0] || 'LT2535';
 }
@@ -3260,7 +3422,7 @@ function handleAcSchExcelFileChange(event) {
       const firstSheet = wb.SheetNames[0];
       const ws = wb.Sheets[firstSheet];
       const rows2d = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-      const unitCodes = _extractUnitCodesFromAcSheet(rows2d);
+      const unitCodes = _extractUnitCodesFromAcSheet(rows2d, _schUploadActiveCat);
       if (unitCodes.length === 0) {
         showToast('Tidak ditemukan nomor unit yang valid di file Excel tersebut.', 'warning');
         _acSchUploadRawUnits = [];
@@ -3270,7 +3432,7 @@ function handleAcSchExcelFileChange(event) {
       _acSchUploadRawUnits = unitCodes;
       recomputeAcSchUploadPreview();
     } catch (err) {
-      console.error('[Upload SCH Air Cleaner Parse Error]', err);
+      console.error('[Upload SCH Parse Error]', err);
       showToast('Gagal membaca file Excel: ' + (err.message || err), 'error');
     }
   };
@@ -3279,7 +3441,11 @@ function handleAcSchExcelFileChange(event) {
 window.handleAcSchExcelFileChange = handleAcSchExcelFileChange;
 
 function recomputeAcSchUploadPreview() {
-  const targetDate = document.getElementById('ac-upload-target-date')?.value || state.lubetruckState?.filterDate || getEffectiveTodayString();
+  const meta = _getSchUploadMeta(_schUploadActiveCat);
+  const fallbackDate = (meta.targetType === 'WT')
+    ? (state.watertruckState?.filterDate || getEffectiveTodayString())
+    : (state.lubetruckState?.filterDate || getEffectiveTodayString());
+  const targetDate = document.getElementById('ac-upload-target-date')?.value || fallbackDate;
 
   const masterRaw = (typeof getAllMasterUnitsComprehensive === 'function') ? getAllMasterUnitsComprehensive() : [];
   const masterMap = new Map();
@@ -3295,10 +3461,10 @@ function recomputeAcSchUploadPreview() {
     masterCompactMap.set(lb.replace(/[^A-Z0-9]/g, ''), uObj);
   });
 
-  // Cek unit yang sudah ada di SCH Air Cleaner & lookup SCH Big Digger pada tanggal yang sama
-  const existingAcUnitsOnDate = new Set();
+  // Cek unit yang sudah ada di kategori target & lookup SCH Big Digger (untuk LT) pada tanggal yang sama
+  const existingCatUnitsOnDate = new Set();
   const bigDiggerArmadaMap = new Map();
-  const existingAcLoadMap = new Map();
+  const existingLoadMap = new Map();
   const bumpLoad = (loadMap, cluster, shift, armada) => {
     const k = `${String(cluster || '').toLowerCase()}__${shift}__${String(armada || '').toUpperCase()}`;
     loadMap.set(k, (loadMap.get(k) || 0) + 1);
@@ -3306,6 +3472,12 @@ function recomputeAcSchUploadPreview() {
   const getLoad = (loadMap, cluster, shift, armada) => {
     const k = `${String(cluster || '').toLowerCase()}__${shift}__${String(armada || '').toUpperCase()}`;
     return loadMap.get(k) || 0;
+  };
+
+  const isTargetCatJob = (c, jid) => {
+    if (meta.cat === 'aircleaner') return (c === 'aircleaner' || c === 'air_cleaner' || c === 'cac' || jid.includes('-CAC-'));
+    if (meta.cat === 'topup') return (c === 'topup' || c === 'topup_oil' || c === 'top_up' || c === 'tuo' || jid.includes('-TUO-'));
+    return (c === 'non_coal' || c === 'noncoal' || c === 'wnc' || jid.includes('-WNC-'));
   };
 
   const scanExistingJobs = (j) => {
@@ -3317,20 +3489,20 @@ function recomputeAcSchUploadPreview() {
     const nl = String(j.noLambung || j.no_lambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!nl) return;
 
-    // A. Catat unit SCH Air Cleaner yang sudah terdaftar + beban armada eksisting
-    if (c === 'aircleaner' || c === 'air_cleaner' || c === 'cac' || jid.includes('-CAC-')) {
-      existingAcUnitsOnDate.add(nl);
-      const arm = String(j.armada || j.ltUnit || j.armada_unit || '').toUpperCase().trim();
+    // A. Catat unit kategori target yang sudah terdaftar + beban armada eksisting
+    if (isTargetCatJob(c, jid)) {
+      existingCatUnitsOnDate.add(nl);
+      const arm = String(j.armada || j.wtUnit || j.ltUnit || j.armada_unit || '').toUpperCase().trim();
       const cl = String(j.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
       const sh = parseInt(j.shift, 10) || 1;
       if (arm && arm !== '-' && arm !== 'UNASSIGNED') {
-        bumpLoad(existingAcLoadMap, cl, sh, arm);
+        bumpLoad(existingLoadMap, cl, sh, arm);
       }
       return;
     }
 
-    // B. Catat armada LT dari SCH Big Digger pada tanggal yang sama
-    if (c === 'digger' || c === 'big_digger' || c === 'bigdigger' || jid.includes('-BD-') || jid.includes('-DIG-')) {
+    // B. Khusus LT: catat armada LT dari SCH Big Digger pada tanggal yang sama
+    if (meta.targetType === 'LT' && (c === 'digger' || c === 'big_digger' || c === 'bigdigger' || jid.includes('-BD-') || jid.includes('-DIG-'))) {
       const arm = String(j.armada || j.ltUnit || j.armada_unit || '').toUpperCase().trim();
       if (arm && arm !== '-' && arm !== 'UNASSIGNED') {
         const sh = parseInt(j.shift, 10) || 1;
@@ -3339,13 +3511,17 @@ function recomputeAcSchUploadPreview() {
       }
     }
   };
-  (state.lubetruckState?.jobs || []).forEach(scanExistingJobs);
+  if (meta.targetType === 'WT') {
+    (state.watertruckState?.jobs || []).forEach(scanExistingJobs);
+  } else {
+    (state.lubetruckState?.jobs || []).forEach(scanExistingJobs);
+  }
   (state.jobHistory || []).forEach(scanExistingJobs);
 
-  // Tahap 1: Resolve metadata unit & terapkan aturan prioritas (1. Khusus LT2541, 2. Ikut SCH Big Digger)
+  // Tahap 1: Resolve metadata unit & aturan prioritas (LT: LT2541 & Big Digger; WT: langsung ke bagi rata WT)
   const draftRows = _acSchUploadRawUnits.map((rawItem, idx) => {
     const rawCode = (typeof rawItem === 'object' && rawItem !== null) ? rawItem.unit : rawItem;
-    const rowWaktu = ((typeof rawItem === 'object' && rawItem !== null && rawItem.waktu) ? rawItem.waktu : '08:00 s/d 09:00');
+    const rowWaktu = ((typeof rawItem === 'object' && rawItem !== null && rawItem.waktu) ? rawItem.waktu : meta.defaultWaktu);
     let shiftNum = (typeof detectShiftFromTimeString === 'function') ? detectShiftFromTimeString(rowWaktu) : null;
     if (!shiftNum) {
       const hm = String(rowWaktu).match(/^(\d{1,2})[:.]/);
@@ -3361,32 +3537,36 @@ function recomputeAcSchUploadPreview() {
     const finalCompact = finalUnit.replace(/[^A-Z0-9]/g, '');
     const finalType = matchedMaster?.type || (typeof getUnitTypeFromMaster === 'function' ? getUnitTypeFromMaster(finalUnit, 'Unit') : 'Unit');
     let finalCluster = String(matchedMaster?.cluster || 'Selatan').replace(/^KGU\s+/i, '').trim() || 'Selatan';
-    if (finalCluster.toUpperCase() === 'ROM' || finalCluster.toUpperCase() === 'ROM AREA') finalCluster = 'Selatan';
+    if (finalCluster.toUpperCase() === 'ROM' || finalCluster.toUpperCase() === 'ROM AREA') {
+      finalCluster = meta.allowRomCluster ? 'ROM' : 'Selatan';
+    }
     const finalLokasi = matchedMaster?.lokasi || 'Pit Area';
-    const isDuplicate = existingAcUnitsOnDate.has(finalCompact);
+    const isDuplicate = existingCatUnitsOnDate.has(finalCompact);
 
     let assignedArmada = '';
     let assignRule = '';
     let assignRuleType = 'balance';
 
-    // Prioritas 1: Aturan khusus LT2541 (PC3000 all cluster; PC500, GD, D15 cluster Utara)
-    const lt2541Reason = _getSpecialLt2541Reason(finalUnit, finalType, finalCluster);
-    if (lt2541Reason) {
-      assignedArmada = 'LT2541';
-      assignRule = lt2541Reason;
-      assignRuleType = 'lt2541';
-    } else {
-      // Prioritas 2: Jika unit yang sama ada di SCH Big Digger pada tanggal yang sama -> ikut LT Big Digger
-      const diggerArmada = bigDiggerArmadaMap.get(`${finalCompact}__S${shiftNum}`) || bigDiggerArmadaMap.get(finalCompact) || '';
-      if (diggerArmada) {
-        assignedArmada = diggerArmada;
-        assignRule = 'Ikut SCH Big Digger';
-        assignRuleType = 'digger';
+    if (meta.targetType === 'LT') {
+      // Prioritas 1 (LT): Aturan khusus LT2541 (PC3000 all cluster; PC500, GD, D15 cluster Utara)
+      const lt2541Reason = _getSpecialLt2541Reason(finalUnit, finalType, finalCluster);
+      if (lt2541Reason) {
+        assignedArmada = 'LT2541';
+        assignRule = lt2541Reason;
+        assignRuleType = 'lt2541';
+      } else {
+        // Prioritas 2 (LT): Jika unit yang sama ada di SCH Big Digger pada tanggal yang sama -> ikut LT Big Digger
+        const diggerArmada = bigDiggerArmadaMap.get(`${finalCompact}__S${shiftNum}`) || bigDiggerArmadaMap.get(finalCompact) || '';
+        if (diggerArmada) {
+          assignedArmada = diggerArmada;
+          assignRule = 'Ikut SCH Big Digger';
+          assignRuleType = 'digger';
+        }
       }
     }
 
     if (assignedArmada && !isDuplicate) {
-      bumpLoad(existingAcLoadMap, finalCluster, shiftNum, assignedArmada);
+      bumpLoad(existingLoadMap, finalCluster, shiftNum, assignedArmada);
     }
 
     return {
@@ -3410,34 +3590,52 @@ function recomputeAcSchUploadPreview() {
     };
   });
 
-  // Tahap 2: Bagi rata sisa unit ke armada LT aktif di masing-masing cluster
-  // Khusus Cluster Utara: keluarkan LT2541 dari pool bagi rata agar sisa unit dibagi ke LT Utara lainnya
+  // Tahap 2: Bagi rata sisa unit ke armada aktif di masing-masing cluster (LT atau WT sesuai kategori)
   _acSchUploadPreviewRows = draftRows.map((row) => {
     if (!row.armada) {
-      const clusterPool = _getClusterActiveLtArmadas(row.cluster);
-      let candidatePool = clusterPool;
-      if (row.cluster.toLowerCase() === 'utara') {
-        const utaraNon2541 = clusterPool.filter(lt => lt !== 'LT2541');
-        if (utaraNon2541.length > 0) candidatePool = utaraNon2541;
-      }
-
-      let chosenLt = candidatePool[0] || 'LT2535';
-      let minLoad = Infinity;
-      candidatePool.forEach((lt) => {
-        const curLoad = getLoad(existingAcLoadMap, row.cluster, row.shift, lt);
-        if (curLoad < minLoad) {
-          minLoad = curLoad;
-          chosenLt = lt;
+      if (meta.targetType === 'WT') {
+        const wtPool = _getClusterActiveWtArmadas(row.cluster);
+        let chosenWt = wtPool[0] || 'WT2610';
+        let minLoad = Infinity;
+        wtPool.forEach((wt) => {
+          const curLoad = getLoad(existingLoadMap, row.cluster, row.shift, wt);
+          if (curLoad < minLoad) {
+            minLoad = curLoad;
+            chosenWt = wt;
+          }
+        });
+        row.armada = chosenWt;
+        row.assignRule = 'Bagi Rata WT';
+        row.assignRuleType = 'balance';
+        if (!row.isDuplicate) {
+          bumpLoad(existingLoadMap, row.cluster, row.shift, chosenWt);
         }
-      });
+      } else {
+        const clusterPool = _getClusterActiveLtArmadas(row.cluster);
+        let candidatePool = clusterPool;
+        if (row.cluster.toLowerCase() === 'utara') {
+          const utaraNon2541 = clusterPool.filter(lt => lt !== 'LT2541');
+          if (utaraNon2541.length > 0) candidatePool = utaraNon2541;
+        }
 
-      row.armada = chosenLt;
-      row.assignRule = (row.cluster.toLowerCase() === 'utara' && candidatePool.length < clusterPool.length)
-        ? 'Bagi Rata LT Utara'
-        : 'Bagi Rata LT';
-      row.assignRuleType = 'balance';
-      if (!row.isDuplicate) {
-        bumpLoad(existingAcLoadMap, row.cluster, row.shift, chosenLt);
+        let chosenLt = candidatePool[0] || 'LT2535';
+        let minLoad = Infinity;
+        candidatePool.forEach((lt) => {
+          const curLoad = getLoad(existingLoadMap, row.cluster, row.shift, lt);
+          if (curLoad < minLoad) {
+            minLoad = curLoad;
+            chosenLt = lt;
+          }
+        });
+
+        row.armada = chosenLt;
+        row.assignRule = (row.cluster.toLowerCase() === 'utara' && candidatePool.length < clusterPool.length)
+          ? 'Bagi Rata LT Utara'
+          : 'Bagi Rata LT';
+        row.assignRuleType = 'balance';
+        if (!row.isDuplicate) {
+          bumpLoad(existingLoadMap, row.cluster, row.shift, chosenLt);
+        }
       }
     }
 
@@ -3471,6 +3669,7 @@ function toggleAllAcSchUploadRows(checked) {
 window.toggleAllAcSchUploadRows = toggleAllAcSchUploadRows;
 
 function updateAcSchUploadFooter() {
+  const meta = _getSchUploadMeta(_schUploadActiveCat);
   const selectedCount = _acSchUploadPreviewRows.filter(r => r.selected && !r.isDuplicate).length;
   const btnConfirm = document.getElementById('btn-confirm-upload-sch-ac');
   const noteEl = document.getElementById('ac-sch-upload-footer-note');
@@ -3480,7 +3679,7 @@ function updateAcSchUploadFooter() {
   }
   if (noteEl) {
     noteEl.textContent = selectedCount > 0
-      ? `${selectedCount} unit siap didaftarkan ke SCH Air Cleaner (${document.getElementById('ac-upload-target-date')?.value || ''}).`
+      ? `${selectedCount} unit siap didaftarkan ke ${meta.label} (${document.getElementById('ac-upload-target-date')?.value || ''}).`
       : (_acSchUploadPreviewRows.length > 0 ? 'Semua unit sudah terdaftar di SCH atau tidak dipilih.' : 'Pilih file Excel berisi tabel Waktu & Unit.');
   }
 }
@@ -3528,6 +3727,7 @@ function renderAcSchUploadPreviewTable() {
           ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Siap (Master)</span>'
           : '<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold">Baru (Non-Master)</span>');
       const crewLabel = [r.mp1, r.mp2].filter(x => x && x !== '-').join(', ') || r.opt || '-';
+      const clusterLabel = String(r.cluster || '').toUpperCase() === 'ROM' ? 'ROM AREA' : `KGU ${escapeHtml(r.cluster)}`;
       return `
         <tr class="${r.isDuplicate ? 'bg-amber-50/40 opacity-65' : 'hover:bg-slate-50'}">
           <td class="py-2 px-2.5 text-center">
@@ -3542,7 +3742,7 @@ function renderAcSchUploadPreviewTable() {
           <td class="py-2 px-2.5 font-mono font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(r.noLambung)}</td>
           <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(r.typeUnit)}</td>
           <td class="py-2 px-2.5">
-            <span class="font-bold text-slate-800">KGU ${escapeHtml(r.cluster)}</span>
+            <span class="font-bold text-slate-800">${clusterLabel}</span>
             <span class="block text-[10px] text-slate-400 truncate max-w-[140px]">${escapeHtml(r.lokasi)}</span>
           </td>
           <td class="py-2 px-2.5">
@@ -3561,8 +3761,9 @@ function renderAcSchUploadPreviewTable() {
 }
 
 async function confirmUploadSchAirCleaner() {
+  const meta = _getSchUploadMeta(_schUploadActiveCat);
   if (state.currentUser?.role !== 'admin') {
-    showToast('Akses ditolak: Hanya Admin yang dapat mendaftarkan SCH Air Cleaner.', 'warning');
+    showToast(`Akses ditolak: Hanya Admin yang dapat mendaftarkan ${meta.label}.`, 'warning');
     return;
   }
   const chosen = _acSchUploadPreviewRows.filter(r => r.selected && !r.isDuplicate);
@@ -3579,20 +3780,20 @@ async function confirmUploadSchAirCleaner() {
 
   try {
     const targetDate = chosen[0].tanggal;
+    const isWtTarget = (meta.targetType === 'WT');
     const batchRows = [];
     const newJobs = [];
     const nowIso = new Date().toISOString();
 
     chosen.forEach((row) => {
       const baseObj = {
-        cat: 'aircleaner',
-        targetType: 'LT',
+        cat: meta.cat,
+        targetType: meta.targetType,
         noLambung: row.noLambung,
         typeUnit: row.typeUnit,
         cluster: row.cluster,
         lokasi: row.lokasi,
         armada: row.armada,
-        ltUnit: row.armada,
         opt: row.opt,
         mp1: row.mp1,
         mp2: row.mp2,
@@ -3607,16 +3808,24 @@ async function confirmUploadSchAirCleaner() {
         fotos: [],
         keterangan: ''
       };
+      if (isWtTarget) {
+        baseObj.wtUnit = row.armada;
+        baseObj.washingRound = 1;
+        baseObj.washing_round = 1;
+      } else {
+        baseObj.ltUnit = row.armada;
+      }
+
       const newId = (typeof generateScheduleJobId === 'function')
-        ? generateScheduleJobId(baseObj, row.tanggal, row.shift)
-        : `LT-CAC-${row.tanggal.split('-').reverse().join('')}-${row.shift}-${row.noLambung.replace(/[^A-Z0-9]/g, '')}`;
+        ? generateScheduleJobId(baseObj, row.tanggal, row.shift, isWtTarget ? 1 : undefined)
+        : `${meta.idPrefix}-${row.tanggal.split('-').reverse().join('')}-${row.shift}-${row.noLambung.replace(/[^A-Z0-9]/g, '')}`;
       baseObj.id = newId;
       newJobs.push(baseObj);
 
-      batchRows.push({
+      const batchRow = {
         id: String(newId),
-        job_type: 'sch_lt',
-        cat: 'aircleaner',
+        job_type: meta.jobType,
+        cat: meta.cat,
         tanggal: row.tanggal,
         shift: parseInt(row.shift, 10) || 1,
         cluster: row.cluster,
@@ -3632,40 +3841,58 @@ async function confirmUploadSchAirCleaner() {
         is_pending: false,
         keterangan: '',
         updated_at: nowIso
+      };
+      if (isWtTarget) {
+        batchRow.washing_round = 1;
+      }
+      batchRows.push(batchRow);
+    });
+
+    if (isWtTarget) {
+      if (!state.watertruckState) state.watertruckState = { activeCategory: 'non_coal', jobs: [] };
+      if (!Array.isArray(state.watertruckState.jobs)) state.watertruckState.jobs = [];
+      newJobs.forEach((job) => {
+        state.watertruckState.jobs.push(job);
+        if (typeof registerJobToGlobalCache === 'function') registerJobToGlobalCache(job);
       });
-    });
-
-    if (!state.lubetruckState) state.lubetruckState = { activeCategory: 'aircleaner', jobs: [] };
-    if (!Array.isArray(state.lubetruckState.jobs)) state.lubetruckState.jobs = [];
-
-    newJobs.forEach((job) => {
-      state.lubetruckState.jobs.push(job);
-      if (typeof registerJobToGlobalCache === 'function') registerJobToGlobalCache(job);
-    });
+    } else {
+      if (!state.lubetruckState) state.lubetruckState = { activeCategory: meta.cat, jobs: [] };
+      if (!Array.isArray(state.lubetruckState.jobs)) state.lubetruckState.jobs = [];
+      newJobs.forEach((job) => {
+        state.lubetruckState.jobs.push(job);
+        if (typeof registerJobToGlobalCache === 'function') registerJobToGlobalCache(job);
+      });
+    }
 
     if (typeof saveDatabaseSync === 'function') saveDatabaseSync();
 
-    // Kirim 1 BATCH UPSERT ke tabel fisik jobs_lt (hemat Log Ingestion!)
+    // Kirim 1 BATCH UPSERT ke tabel fisik jobs_lt / jobs_wt (hemat Log Ingestion!)
     if (state.supabaseClient && typeof batchUpsertJobsToSupabase === 'function') {
       const { error } = await batchUpsertJobsToSupabase(batchRows);
       if (error) {
-        console.warn('[Upload SCH Air Cleaner Supabase Warn]', error);
+        console.warn(`[Upload ${meta.label} Supabase Warn]`, error);
         showToast(`${newJobs.length} unit ditambahkan lokal, namun sinkron Supabase terkendala: ${error.message}`, 'warning');
       } else {
-        showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke SCH Air Cleaner (${targetDate})!`, 'success');
+        showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke ${meta.label} (${targetDate})!`, 'success');
       }
     } else {
-      showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke SCH Air Cleaner (${targetDate})!`, 'success');
+      showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke ${meta.label} (${targetDate})!`, 'success');
     }
 
-    // Arahkan filter tanggal ke tanggal upload agar hasil langsung terlihat
-    state.lubetruckState.filterDate = targetDate;
-    const ltDateInp = document.getElementById('lt-filter-date');
-    if (ltDateInp) ltDateInp.value = targetDate;
+    if (isWtTarget) {
+      state.watertruckState.filterDate = targetDate;
+      const wtDateInp = document.getElementById('wt-filter-date');
+      if (wtDateInp) wtDateInp.value = targetDate;
+    } else {
+      state.lubetruckState.filterDate = targetDate;
+      const ltDateInp = document.getElementById('lt-filter-date');
+      if (ltDateInp) ltDateInp.value = targetDate;
+    }
 
     closeUploadSchAirCleanerModal();
     if (typeof notifyDataChanged === 'function') notifyDataChanged('jobs_updated');
-    renderLtScheduleTable();
+    if (isWtTarget) renderWtScheduleTable();
+    else renderLtScheduleTable();
   } catch (err) {
     console.error('[confirmUploadSchAirCleaner Error]', err);
     showToast('Gagal mendaftarkan unit: ' + (err.message || err), 'error');

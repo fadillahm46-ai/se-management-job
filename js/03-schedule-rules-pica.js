@@ -1445,6 +1445,9 @@ async function lockJobHistorySnapshot(job, finalStatus, reason = '') {
             candidateDeleteIds.forEach(id => _jobSyncQueue.delete(id));
           }
         }
+        if (typeof emitJobClosedBroadcast === 'function') {
+          emitJobClosedBroadcast(snapshotRecord, candidateDeleteIds, isWtHist);
+        }
 
         // Hapus juga job selesai dari antrean jadwal aktif di memori frontend (jobs_lt / jobs_wt)
         if (state.lubetruckState && Array.isArray(state.lubetruckState.jobs)) {
@@ -1706,6 +1709,10 @@ async function batchUpsertJobsToSupabase(batchRows) {
 
   if (!err) {
     console.log(`[batchUpsertJobsToSupabase OK] ${batchRows.length} jobs tersinkronisasi ke cloud (LT: ${ltRows.length}, WT: ${wtRows.length}).`);
+    if (typeof emitBatchSyncBroadcast === 'function') {
+      if (ltRows.length > 0) emitBatchSyncBroadcast('jobs_lt', ltRows);
+      if (wtRows.length > 0) emitBatchSyncBroadcast('jobs_wt', wtRows);
+    }
   }
   return { error: err };
 }

@@ -3653,6 +3653,8 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
           }
         });
         state.jobHistory = Array.from(existingMap.values()).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+        if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
+        window._lastHistDeltaSyncIso = new Date().toISOString();
         if (fetchFullyOk) {
           if (fetchLt) window._hasLoadedJobHistoryLt = true;
           if (fetchWt) window._hasLoadedJobHistoryWt = true;

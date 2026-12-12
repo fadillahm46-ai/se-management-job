@@ -89,15 +89,20 @@ async function flushJobSyncQueue() {
 
     if (ltRows.length > 0) {
       const resLt = await state.supabaseClient.from('jobs_lt').upsert(ltRows, { onConflict: 'id' });
-      if (resLt?.error) console.warn('[Supabase Batch Outbound LT Error]', resLt.error.message);
+      if (resLt?.error) {
+        console.warn('[Supabase Batch Outbound LT Error]', resLt.error.message);
+      } else if (typeof emitBatchSyncBroadcast === 'function') {
+        emitBatchSyncBroadcast('jobs_lt', ltRows);
+      }
     }
     if (wtRows.length > 0) {
       const resWt = await state.supabaseClient.from('jobs_wt').upsert(wtRows, { onConflict: 'id' });
-      if (resWt?.error) console.warn('[Supabase Batch Outbound WT Error]', resWt.error.message);
+      if (resWt?.error) {
+        console.warn('[Supabase Batch Outbound WT Error]', resWt.error.message);
+      } else if (typeof emitBatchSyncBroadcast === 'function') {
+        emitBatchSyncBroadcast('jobs_wt', wtRows);
+      }
     }
-
-    // Hemat Log Ingestion: jobs_lt & jobs_wt sudah tersinkron realtime via postgres_changes
-    // (tidak perlu mengirim double Broadcast JOB_SIGNAL per baris yang menggandakan log WebSocket)
   } catch (err) {
     console.warn('[Supabase Batch Outbound Exception]', err);
   }
@@ -236,8 +241,10 @@ async function syncJobToSupabase(job, immediate = false) {
         }
       } else {
         console.log('[Supabase Outbound Job OK]', targetId, '->', targetTable);
+        if (typeof emitJobBroadcastSignal === 'function') {
+          emitJobBroadcastSignal(targetId, 'UPDATE', targetTable, supaRow);
+        }
       }
-      // Hemat Log Ingestion: postgres_changes pada jobs_lt/jobs_wt sudah langsung mendorong pembaruan ke perangkat lain
     } else {
       // Antrekan dalam batch queue (Debounce 350ms)
       _jobSyncQueue.set(targetId, supaRow);
@@ -2373,14 +2380,16 @@ async function getJobsWithCache(force = false) {
       });
     }
 
-    // Tandai seluruh tanggal dalam rentang Hot-Window sebagai fully loaded HANYA jika kedua tabel LT & WT sukses penuh
-    if (ltSuccess && wtSuccess) {
+    // Tandai seluruh tanggal dalam rentang Hot-Window sebagai fully loaded sesuai tabel yang dibutuhkan role pengguna
+    if ((!_needLt || ltSuccess) && (!_needWt || wtSuccess)) {
       let curD = new Date(startDate);
       const endD = new Date(endDate);
       while (curD <= endD) {
         window.globalDataCache.loadedDates.add(curD.toISOString().split('T')[0]);
         curD.setDate(curD.getDate() + 1);
       }
+      window._lastJobDeltaSyncIso = currentIso;
+      window._lastDeltaSyncAt = Date.now();
     }
 
     if (typeof reconcileActiveJobsAgainstHistory === 'function') {
@@ -2727,6 +2736,62 @@ function setupSupabaseRealtimeListener() {
         debouncedRefreshUI();
       }
     })
+    // Dual-Path Broadcast Listener: JOB_CLOSED (0 HTTP query saat rekan kerja close SCH)
+    .on('broadcast', { event: 'JOB_CLOSED' }, ({ payload }) => {
+      try {
+        const { hist, deleteIds, isWt, sender } = payload || {};
+        if (sender && sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return;
+        const _rRole = String(state.currentUser?.role || '').toLowerCase().trim();
+        const _rIsLt = (_rRole === 'mp_lt' || _rRole === 'oilman');
+        const _rIsWt = (_rRole === 'mp_wt' || _rRole === 'washingman');
+        if (_rIsLt && isWt) return;
+        if (_rIsWt && !isWt) return;
+        if (!hist || (!hist.id && !hist.job_id)) return;
+        const sfU = String(hist.status_final || hist.status || '').toUpperCase().trim();
+        const isFreshNonAch = ['NON_ACH', 'NON-ACH', 'CANCEL', 'CANCELLED'].includes(sfU);
+        const applied = _applyRealtimeHistoryRecord(hist, Boolean(isWt), isFreshNonAch, Array.isArray(deleteIds) ? deleteIds : null);
+        if (applied) {
+          if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
+          if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
+          if (typeof safeSaveTrimmedJobsToStorage === 'function') safeSaveTrimmedJobsToStorage();
+          if (typeof debouncedRefreshUI === 'function') debouncedRefreshUI();
+          if (state.activeTab === 'wash-checklist-monitor' && isWt && typeof renderWashChecklistMonitorTable === 'function') {
+            if (window._washHistRtTimer) clearTimeout(window._washHistRtTimer);
+            window._washHistRtTimer = setTimeout(() => renderWashChecklistMonitorTable(), 200);
+          }
+        }
+      } catch (eBcClose) { }
+    })
+    // Dual-Path Broadcast Listener: BATCH_SYNC (upload Excel massal / batch update queue)
+    .on('broadcast', { event: 'BATCH_SYNC' }, ({ payload }) => {
+      try {
+        const { table, rows, sender } = payload || {};
+        if (sender && sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return;
+        const _rRole = String(state.currentUser?.role || '').toLowerCase().trim();
+        const _rIsLt = (_rRole === 'mp_lt' || _rRole === 'oilman');
+        const _rIsWt = (_rRole === 'mp_wt' || _rRole === 'washingman');
+        if (_rIsLt && table === 'jobs_wt') return;
+        if (_rIsWt && table === 'jobs_lt') return;
+
+        if (Array.isArray(rows) && rows.length > 0) {
+          let changed = 0;
+          for (let i = 0; i < rows.length; i++) {
+            if (_upsertActiveJobRowFromCloud(rows[i])) changed++;
+          }
+          if (changed > 0) {
+            syncGlobalCacheToState();
+            if (typeof healCrossCategoryScheduleCollisions === 'function') healCrossCategoryScheduleCollisions();
+            if (typeof safeSaveTrimmedJobsToStorage === 'function') safeSaveTrimmedJobsToStorage();
+            debouncedRefreshUI();
+          }
+        } else {
+          if (window._batchDeltaTimer) clearTimeout(window._batchDeltaTimer);
+          window._batchDeltaTimer = setTimeout(() => {
+            if (typeof syncDeltaSinceLastActive === 'function') syncDeltaSinceLastActive('broadcast_batch', true);
+          }, 1200);
+        }
+      } catch (eBcBatch) { }
+    })
     // ROLE-SCOPED REALTIME SUBSCRIPTION (Hemat Log Ingestion 60-70% di HP lapangan!)
     // - master_armada & master_units memakai TTL Cache 6 jam + Sync Manual (tanpa WAL overhead di semua HP)
     // - Operator LT hanya subscribe jobs_lt & job_history_lt (+ schedule_info_notes)
@@ -2767,12 +2832,17 @@ function setupSupabaseRealtimeListener() {
     .subscribe((status) => {
       const statusEl = document.getElementById('header-db-status');
       if (status === 'SUBSCRIBED') {
+        const wasSubscribedBefore = Boolean(window._supaHadSubscribedOnce);
+        window._supaHadSubscribedOnce = true;
         isRealtimeSubscribed = true;
         window._supaRealtimeHealthy = true;
         window._supaReconnectAttempts = 0;
         console.log('[Realtime DB] WebSocket Terhubung & Realtime Aktif (Zero Polling, Event-Driven)!');
         if (statusEl) {
           statusEl.textContent = 'Realtime Aktif';
+        }
+        if (wasSubscribedBefore && !document.hidden && typeof syncDeltaSinceLastActive === 'function') {
+          syncDeltaSinceLastActive('ws_reconnected', false);
         }
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         isRealtimeSubscribed = false;
@@ -2809,14 +2879,11 @@ function setupSupabaseRealtimeListener() {
         state.jobHistory = state.jobHistory.filter(h => String(h.job_id || h.id) !== delHistId);
         if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
         if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
-        if (state.activeTab === 'completed' && typeof renderCompletedTable === 'function') {
-          renderCompletedTable();
-        } else if (state.activeTab === 'pica' && typeof renderPicaTable === 'function') {
-          renderPicaTable();
-        } else if (state.activeTab === 'wash-checklist-monitor' && payload.table === 'job_history_wt' && typeof renderWashChecklistMonitorTable === 'function') {
+        if (typeof refreshActiveTable === 'function') refreshActiveTable();
+        if (state.activeTab === 'wash-checklist-monitor' && payload.table === 'job_history_wt' && typeof renderWashChecklistMonitorTable === 'function') {
           if (window._washHistRtTimer) clearTimeout(window._washHistRtTimer);
           window._washHistRtTimer = setTimeout(() => renderWashChecklistMonitorTable(), 200);
-        } else if (state.activeTab === 'dashboard' && typeof debouncedRefreshUI === 'function') {
+        } else if (state.activeTab !== 'completed' && state.activeTab !== 'pica' && state.activeTab !== 'dashboard' && state.activeTab !== 'lt-schedule' && state.activeTab !== 'wt-schedule' && typeof debouncedRefreshUI === 'function') {
           debouncedRefreshUI();
         }
 
@@ -2850,98 +2917,19 @@ function setupSupabaseRealtimeListener() {
         }
       }
     } else if (payload.new) {
-      const newHist = { ...payload.new };
-      if (newHist.id) {
-        newHist.job_id = newHist.job_id || newHist.id;
-        newHist.no_id = newHist.id;
-        newHist.noId = newHist.id;
-        newHist.base_job_id = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(newHist.id) : String(newHist.id).replace(/-\d{4}$/, '');
-      }
-      if (newHist.tanggal_rencana && !newHist.tanggal) newHist.tanggal = newHist.tanggal_rencana;
-      newHist.washing_round = (typeof getJobWashingRound === 'function') ? getJobWashingRound(newHist) : (parseInt(newHist.washing_round, 10) || 1);
-      newHist.washingRound = newHist.washing_round;
-      newHist.adaOperator = newHist.ada_operator || newHist.adaOperator || 'Ya';
-      newHist.unitTurun = newHist.unit_turun || newHist.unitTurun || 'Ya';
-      newHist.unitSwing = newHist.unit_swing || newHist.unitSwing || 'Ya';
-      newHist.hmStart = newHist.hm_start || newHist.hm_stop || null;
-      newHist.hmEnd = newHist.hm_end || newHist.hm_ready || null;
-      newHist.hmStop = newHist.hm_stop || newHist.hm_start || null;
-      newHist.hmReady = newHist.hm_ready || newHist.hm_end || null;
-      if (!Array.isArray(state.jobHistory)) state.jobHistory = [];
-      const exIdx = state.jobHistory.findIndex(h => String(h.job_id || h.id) === String(newHist.job_id || newHist.id));
-      if (exIdx !== -1) {
-        state.jobHistory[exIdx] = newHist;
-      } else {
-        state.jobHistory.unshift(newHist);
-      }
-      if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
+      const isWtHistTable = (payload.table === 'job_history_wt') || (!payload.table && typeof isJobWaterTruck === 'function' && isJobWaterTruck(payload.new));
+      const newHist = _applyRealtimeHistoryRecord(payload.new, isWtHistTable, payload.eventType === 'INSERT');
+      if (!newHist) return;
       if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
-
-      // SINKRONISASI INSTAN: Hapus HANYA jadwal dengan ID yang PERSIS SAMA dari tampilan aktif di HP rekan lain!
-      // DILARANG KERAS menghapus jadwal berdasarkan no_lambung saja (mencegah slot 2-4 / shift lain / kategori lain ikut hilang!)
+      if (typeof safeSaveTrimmedJobsToStorage === 'function') safeSaveTrimmedJobsToStorage();
+      if (typeof refreshActiveTable === 'function') refreshActiveTable();
+      if (state.activeTab === 'wash-checklist-monitor' && isWtHistTable && typeof renderWashChecklistMonitorTable === 'function') {
+        if (window._washHistRtTimer) clearTimeout(window._washHistRtTimer);
+        window._washHistRtTimer = setTimeout(() => renderWashChecklistMonitorTable(), 200);
+      }
       const unitNo = String(newHist.no_lambung || '').toUpperCase().trim();
       const rawDate = String(newHist.tanggal_rencana || newHist.tanggal_eksekusi || '').split('T')[0];
       const histCat = String(newHist.cat || '').toLowerCase().trim();
-      const histIdStr = String(newHist.id || newHist.job_id || '').trim();
-      const histBaseId = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(histIdStr) : histIdStr.replace(/-([01]\d|2[0-3])[0-5]\d$/, '');
-      const histStatusUpper = String(newHist.status_final || newHist.status || '').toUpperCase().trim();
-      const isRealClosedHist = ['ACHIEVED', 'ACH', 'DONE', 'SERVICE', 'BREAKDOWN', 'BD', 'WASHING REQUEST', 'WASHING', 'WASH', 'PARKIR'].includes(histStatusUpper) || Boolean(newHist.is_achieved);
-      const isFreshNonAchInsert = (payload.eventType === 'INSERT') && ['NON_ACH', 'NON-ACH', 'CANCEL', 'CANCELLED'].includes(histStatusUpper);
-      const isWtHistTable = (payload.table === 'job_history_wt') || (!payload.table && typeof isJobWaterTruck === 'function' && isJobWaterTruck(newHist));
-
-      const shouldRemoveJobByHistId = (j) => {
-        if (!j || !histIdStr) return false;
-        if (isRealClosedHist && typeof isJobAlreadyClosedInHistory === 'function') {
-          return isJobAlreadyClosedInHistory(j, [newHist]);
-        }
-        if (isFreshNonAchInsert) {
-          const jId = String(j.id || '').trim();
-          const jBaseId = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(jId) : jId;
-          if (!jId) return false;
-          const jShift = (typeof extractShiftFromJob === 'function') ? extractShiftFromJob(j) : (parseInt(j.shift || 1, 10) || 1);
-          const hShift = (typeof extractShiftFromJob === 'function') ? extractShiftFromJob(newHist) : (parseInt(newHist.shift_rencana || newHist.shift || 1, 10) || 1);
-          if (jShift !== hShift) return false;
-          if (isWtHistTable) {
-            const jRound = (typeof getJobWashingRound === 'function') ? getJobWashingRound(j) : 1;
-            const hRound = (typeof getJobWashingRound === 'function') ? getJobWashingRound(newHist) : 1;
-            if (jRound !== hRound) return false;
-          }
-          return (jId === histIdStr || jId === histBaseId || (jBaseId && histBaseId && jBaseId === histBaseId));
-        }
-        return false;
-      };
-
-      if ((isRealClosedHist || isFreshNonAchInsert) && !isWtHistTable && state.lubetruckState?.jobs) {
-        state.lubetruckState.jobs = state.lubetruckState.jobs.filter(j => {
-          if (shouldRemoveJobByHistId(j)) {
-            if (window.globalDataCache?.jobs && j?.id) window.globalDataCache.jobs.delete(String(j.id));
-            return false;
-          }
-          return true;
-        });
-      }
-      if ((isRealClosedHist || isFreshNonAchInsert) && isWtHistTable && state.watertruckState?.jobs) {
-        state.watertruckState.jobs = state.watertruckState.jobs.filter(j => {
-          if (shouldRemoveJobByHistId(j)) {
-            if (window.globalDataCache?.jobs && j?.id) window.globalDataCache.jobs.delete(String(j.id));
-            return false;
-          }
-          return true;
-        });
-      }
-
-      if (typeof safeSaveTrimmedJobsToStorage === 'function') safeSaveTrimmedJobsToStorage();
-      if (typeof refreshActiveTable === 'function') refreshActiveTable();
-      if (state.activeTab === 'completed' && typeof renderCompletedTable === 'function') {
-        renderCompletedTable();
-      } else if (state.activeTab === 'pica' && typeof renderPicaTable === 'function') {
-        renderPicaTable();
-      } else if (state.activeTab === 'wash-checklist-monitor' && isWtHistTable && typeof renderWashChecklistMonitorTable === 'function') {
-        if (window._washHistRtTimer) clearTimeout(window._washHistRtTimer);
-        window._washHistRtTimer = setTimeout(() => renderWashChecklistMonitorTable(), 200);
-      } else if (state.activeTab === 'dashboard' && typeof debouncedRefreshUI === 'function') {
-        debouncedRefreshUI();
-      }
       const newHistIdStr = String(newHist.id || newHist.job_id || '');
       const isExcludedNonAc = newHistIdStr.startsWith('WT') || newHistIdStr.includes('-GRS-') || newHistIdStr.includes('-TUO-') || ['small', 'big', 'topup', 'top_up', 'coal', 'rom', 'non_coal'].includes(histCat);
       const textPoolAc = `${newHist.status_final || ''} ${newHist.job_type || ''} ${newHist.keterangan || ''}`.toLowerCase();
@@ -3019,6 +3007,242 @@ window.isSupabaseRealtimeHealthy = () => Boolean(isRealtimeSubscribed && realtim
 window.isWashChecklistRealtimeSubscribed = () => Boolean(isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined' && window._rtSubscribedWashChecklist);
 window.isAirCleanerRealtimeSubscribed = () => Boolean(isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined' && window._rtSubscribedAirCleaner);
 
+function _upsertActiveJobRowFromCloud(row) {
+  if (!row || !row.id) return false;
+  const mappedObj = mapSupabaseJobRowToModel(row);
+  if (!mappedObj || !mappedObj.id) return false;
+  const sid = String(mappedObj.id);
+  const existing = window.globalDataCache?.jobs?.get(sid);
+  if (existing) {
+    const isLockedOrBg = existing.isLocked || existing.is_locked ||
+      Boolean(window._bgJobQueue && window._bgJobQueue[sid]) ||
+      ['ach', 'achieved', 'done', 'service', 'bd', 'parkir'].includes(String(existing.status || '').toLowerCase());
+    if (isLockedOrBg) return false;
+  }
+  const isReq = (sid.includes('-REQ-') || sid.startsWith('UNS') || row.job_type === 'unsch_wt' || row.job_type === 'unsch_lt' || row.cat === 'unscheduled' || row.service_type === 'Job Request' || Boolean(row.pemesan || row.nama_pemesan));
+  if (!isReq && typeof isJobAlreadyClosedInHistory === 'function' && isJobAlreadyClosedInHistory(mappedObj, state.jobHistory)) {
+    return false;
+  }
+  if (window.globalDataCache) {
+    window.globalDataCache.jobs?.set(sid, mappedObj);
+    if (isReq) {
+      window.globalDataCache.orderRequests?.set(sid, mappedObj);
+    }
+  }
+  const isWt = (/^(WT-|PWT-|UNS-WT|WTJ)/i.test(sid) || row.job_type === 'sch_wt' || row.job_type === 'unsch_wt' || row.job_type === 'water' || ['coal', 'rom', 'non_coal', 'noncoal'].includes(String(row.cat || '').toLowerCase().trim()) || row.service_type === 'watertruck');
+  const targetArr = isReq
+    ? (isWt ? (state.unscheduledWtJobs || (state.unscheduledWtJobs = [])) : (state.unscheduledLtJobs || (state.unscheduledLtJobs = [])))
+    : (isWt ? (state.watertruckState?.jobs || ((state.watertruckState = state.watertruckState || { activeCategory: 'coal', jobs: [] }), state.watertruckState.jobs)) : (state.lubetruckState?.jobs || ((state.lubetruckState = state.lubetruckState || { activeCategory: 'small', jobs: [] }), state.lubetruckState.jobs)));
+  const idx = targetArr.findIndex(j => j && String(j.id) === sid);
+  if (idx !== -1) {
+    targetArr[idx] = mappedObj;
+  } else if (isReq) {
+    targetArr.unshift(mappedObj);
+  } else {
+    targetArr.push(mappedObj);
+  }
+  return true;
+}
+
+function _applyRealtimeHistoryRecord(rawHist, isWtHistTable = false, isFreshNonAchInsert = false, explicitDeleteIds = null) {
+  if (!rawHist || (!rawHist.id && !rawHist.job_id)) return null;
+  const newHist = { ...rawHist };
+  const resolvedId = String(newHist.id || newHist.job_id || '').trim();
+  if (resolvedId) {
+    newHist.id = resolvedId;
+    newHist.job_id = newHist.job_id || resolvedId;
+    newHist.no_id = newHist.no_id || resolvedId;
+    newHist.noId = newHist.noId || resolvedId;
+    newHist.base_job_id = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(resolvedId) : resolvedId.replace(/-\d{4}$/, '');
+  }
+  if (newHist.tanggal_rencana && !newHist.tanggal) newHist.tanggal = newHist.tanggal_rencana;
+  newHist.washing_round = (typeof getJobWashingRound === 'function') ? getJobWashingRound(newHist) : (parseInt(newHist.washing_round || newHist.washingRound, 10) || 1);
+  newHist.washingRound = newHist.washing_round;
+  newHist.adaOperator = newHist.ada_operator || newHist.adaOperator || 'Ya';
+  newHist.unitTurun = newHist.unit_turun || newHist.unitTurun || 'Ya';
+  newHist.unitSwing = newHist.unit_swing || newHist.unitSwing || 'Ya';
+  newHist.hmStart = newHist.hm_start || newHist.hm_stop || null;
+  newHist.hmEnd = newHist.hm_end || newHist.hm_ready || null;
+  newHist.hmStop = newHist.hm_stop || newHist.hm_start || null;
+  newHist.hmReady = newHist.hm_ready || newHist.hm_end || null;
+
+  if (!Array.isArray(state.jobHistory)) state.jobHistory = [];
+  const exIdx = state.jobHistory.findIndex(h => String(h.job_id || h.id) === String(newHist.job_id || newHist.id));
+  if (exIdx !== -1) {
+    state.jobHistory[exIdx] = newHist;
+  } else {
+    state.jobHistory.unshift(newHist);
+  }
+  if (typeof invalidateClosedHistoryIndex === 'function') invalidateClosedHistoryIndex();
+
+  const histIdStr = String(newHist.id || newHist.job_id || '').trim();
+  const histBaseId = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(histIdStr) : histIdStr.replace(/-([01]\d|2[0-3])[0-5]\d$/, '');
+  const histStatusUpper = String(newHist.status_final || newHist.status || '').toUpperCase().trim();
+  const isRealClosedHist = ['ACHIEVED', 'ACH', 'DONE', 'SERVICE', 'BREAKDOWN', 'BD', 'WASHING REQUEST', 'WASHING', 'WASH', 'PARKIR'].includes(histStatusUpper) || Boolean(newHist.is_achieved);
+  const delIdSet = Array.isArray(explicitDeleteIds) && explicitDeleteIds.length > 0 ? new Set(explicitDeleteIds.map(String)) : null;
+
+  const shouldRemoveJobByHistId = (j) => {
+    if (!j || !histIdStr) return false;
+    if (delIdSet && (delIdSet.has(String(j.id || '')) || delIdSet.has(String(j.noId || '')) || delIdSet.has(String(j.no_id || '')))) {
+      return true;
+    }
+    if (isRealClosedHist && typeof isJobAlreadyClosedInHistory === 'function') {
+      return isJobAlreadyClosedInHistory(j, [newHist]);
+    }
+    if (isFreshNonAchInsert) {
+      const jId = String(j.id || '').trim();
+      const jBaseId = (typeof stripHistoryTimeSuffix === 'function') ? stripHistoryTimeSuffix(jId) : jId;
+      if (!jId) return false;
+      const jShift = (typeof extractShiftFromJob === 'function') ? extractShiftFromJob(j) : (parseInt(j.shift || 1, 10) || 1);
+      const hShift = (typeof extractShiftFromJob === 'function') ? extractShiftFromJob(newHist) : (parseInt(newHist.shift_rencana || newHist.shift || 1, 10) || 1);
+      if (jShift !== hShift) return false;
+      if (isWtHistTable) {
+        const jRound = (typeof getJobWashingRound === 'function') ? getJobWashingRound(j) : 1;
+        const hRound = (typeof getJobWashingRound === 'function') ? getJobWashingRound(newHist) : 1;
+        if (jRound !== hRound) return false;
+      }
+      return (jId === histIdStr || jId === histBaseId || (jBaseId && histBaseId && jBaseId === histBaseId));
+    }
+    return false;
+  };
+
+  if ((isRealClosedHist || isFreshNonAchInsert || delIdSet) && !isWtHistTable && state.lubetruckState?.jobs) {
+    state.lubetruckState.jobs = state.lubetruckState.jobs.filter(j => {
+      if (shouldRemoveJobByHistId(j)) {
+        if (window.globalDataCache?.jobs && j?.id) window.globalDataCache.jobs.delete(String(j.id));
+        return false;
+      }
+      return true;
+    });
+  }
+  if ((isRealClosedHist || isFreshNonAchInsert || delIdSet) && isWtHistTable && state.watertruckState?.jobs) {
+    state.watertruckState.jobs = state.watertruckState.jobs.filter(j => {
+      if (shouldRemoveJobByHistId(j)) {
+        if (window.globalDataCache?.jobs && j?.id) window.globalDataCache.jobs.delete(String(j.id));
+        return false;
+      }
+      return true;
+    });
+  }
+  return newHist;
+}
+
+async function syncDeltaSinceLastActive(reason = 'resume', force = false) {
+  if (!state.supabaseClient || !state.currentUser || (typeof document !== 'undefined' && document.hidden)) return false;
+  if (window._isDeltaSyncing) return false;
+
+  const now = Date.now();
+  if (!force && window._lastDeltaSyncAt && (now - window._lastDeltaSyncAt < 15000)) {
+    return false;
+  }
+
+  window._isDeltaSyncing = true;
+  const syncStartIso = new Date(now).toISOString();
+  try {
+    const _rRole = String(state.currentUser?.role || '').toLowerCase().trim();
+    const _isLtOnly = (_rRole === 'mp_lt' || _rRole === 'oilman');
+    const _isWtOnly = (_rRole === 'mp_wt' || _rRole === 'washingman');
+    const _needLt = !_isWtOnly;
+    const _needWt = !_isLtOnly;
+    if (!_needLt && !_needWt) return false;
+
+    const parsedJobMs = window._lastJobDeltaSyncIso ? Date.parse(window._lastJobDeltaSyncIso) : NaN;
+    const parsedHistMs = window._lastHistDeltaSyncIso ? Date.parse(window._lastHistDeltaSyncIso) : NaN;
+    const sinceJobIso = new Date((!isNaN(parsedJobMs) ? parsedJobMs : (now - 600000)) - 15000).toISOString();
+    const sinceHistIso = new Date((!isNaN(parsedHistMs) ? parsedHistMs : (now - 600000)) - 15000).toISOString();
+
+    const DELTA_HIST_COLS_LT = 'id,no_lambung,type_unit,cat,job_type,tanggal_rencana,shift_rencana,waktu_rencana,cluster,lokasi,armada_unit,opt_name,mp1,mp2,tanggal_eksekusi,jam_start,jam_end,durasi,hm_start,hm_end,hm_stop,hm_ready,status_final,keterangan,non_ach_category,non_ach_reason,created_at';
+    const DELTA_HIST_COLS_WT = 'id,no_lambung,type_unit,cat,job_type,washing_round,tanggal_rencana,shift_rencana,waktu_rencana,cluster,lokasi,armada_unit,opt_name,mp1,mp2,ada_operator,unit_turun,unit_swing,tanggal_eksekusi,jam_start,jam_end,durasi,hm_start,hm_end,hm_stop,hm_ready,status_final,keterangan,non_ach_category,non_ach_reason,created_at';
+
+    const fetchWtHistDelta = async () => {
+      const cols = window._supaHistMissingWashingRound ? DELTA_HIST_COLS_LT : DELTA_HIST_COLS_WT;
+      let res = await state.supabaseClient
+        .from('job_history_wt')
+        .select(cols)
+        .gte('created_at', sinceHistIso)
+        .order('created_at', { ascending: false })
+        .limit(300);
+      if (res?.error && (/washing_round/i.test(res.error.message || '') || res.error.code === '42703')) {
+        window._supaHistMissingWashingRound = true;
+        res = await state.supabaseClient
+          .from('job_history_wt')
+          .select(DELTA_HIST_COLS_LT)
+          .gte('created_at', sinceHistIso)
+          .order('created_at', { ascending: false })
+          .limit(300);
+      }
+      return res;
+    };
+
+    const [resJobLt, resJobWt, resHistLt, resHistWt] = await Promise.allSettled([
+      _needLt
+        ? state.supabaseClient.from('jobs_lt').select(SUPABASE_JOB_LIST_COLS).gte('updated_at', sinceJobIso).order('updated_at', { ascending: true }).limit(300)
+        : Promise.resolve({ skipped: true, data: [], error: null }),
+      _needWt
+        ? state.supabaseClient.from('jobs_wt').select(SUPABASE_JOB_LIST_COLS).gte('updated_at', sinceJobIso).order('updated_at', { ascending: true }).limit(300)
+        : Promise.resolve({ skipped: true, data: [], error: null }),
+      _needLt
+        ? state.supabaseClient.from('job_history_lt').select(DELTA_HIST_COLS_LT).gte('created_at', sinceHistIso).order('created_at', { ascending: false }).limit(300)
+        : Promise.resolve({ skipped: true, data: [], error: null }),
+      _needWt
+        ? fetchWtHistDelta()
+        : Promise.resolve({ skipped: true, data: [], error: null })
+    ]);
+
+    let changedCount = 0;
+    let jobsQueryOk = true;
+    let histQueryOk = true;
+
+    // 1. Terapkan riwayat selesai terlebih dahulu agar job yang sudah close langsung tersingkir dari antrean aktif
+    const applyHistRes = (settled, isWtHist) => {
+      if (settled.status !== 'fulfilled' || settled.value?.error) {
+        if (!settled.value?.skipped) histQueryOk = false;
+        return;
+      }
+      const rows = Array.isArray(settled.value?.data) ? settled.value.data : [];
+      for (let i = 0; i < rows.length; i++) {
+        if (_applyRealtimeHistoryRecord(rows[i], isWtHist, true)) changedCount++;
+      }
+    };
+    if (_needLt) applyHistRes(resHistLt, false);
+    if (_needWt) applyHistRes(resHistWt, true);
+
+    // 2. Terapkan pembaruan/penambahan SCH aktif (yang belum closed)
+    const applyJobRes = (settled) => {
+      if (settled.status !== 'fulfilled' || settled.value?.error) {
+        if (!settled.value?.skipped) jobsQueryOk = false;
+        return;
+      }
+      const rows = Array.isArray(settled.value?.data) ? settled.value.data : [];
+      for (let i = 0; i < rows.length; i++) {
+        if (_upsertActiveJobRowFromCloud(rows[i])) changedCount++;
+      }
+    };
+    if (_needLt) applyJobRes(resJobLt);
+    if (_needWt) applyJobRes(resJobWt);
+
+    if (jobsQueryOk) window._lastJobDeltaSyncIso = syncStartIso;
+    if (histQueryOk) window._lastHistDeltaSyncIso = syncStartIso;
+    window._lastDeltaSyncAt = Date.now();
+
+    if (changedCount > 0) {
+      if (typeof syncGlobalCacheToState === 'function') syncGlobalCacheToState();
+      if (typeof safeSaveJobHistoryToStorage === 'function') safeSaveJobHistoryToStorage();
+      if (typeof safeSaveTrimmedJobsToStorage === 'function') safeSaveTrimmedJobsToStorage();
+      if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
+      if (typeof debouncedRefreshUI === 'function') debouncedRefreshUI();
+      console.log(`[Delta Catch-Up Sync (${reason})] ${changedCount} perubahan disinkronkan (< 1 KB).`);
+    }
+    return changedCount > 0;
+  } catch (eDelta) {
+    console.warn('[Delta Catch-Up Sync Error]', eDelta);
+    return false;
+  } finally {
+    window._isDeltaSyncing = false;
+  }
+}
+window.syncDeltaSinceLastActive = syncDeltaSinceLastActive;
+
 let _hiddenWsPauseTimer = null;
 let _resumeWsDebounceTimer = null;
 
@@ -3028,37 +3252,46 @@ function scheduleResumeRealtimeAndSync(reason = 'resume') {
     clearTimeout(_hiddenWsPauseTimer);
     _hiddenWsPauseTimer = null;
   }
+  const wasHiddenMs = window._lastHiddenAt ? (Date.now() - window._lastHiddenAt) : 0;
+  if (typeof document !== 'undefined' && !document.hidden) {
+    window._lastHiddenAt = 0;
+  }
   if (_resumeWsDebounceTimer) clearTimeout(_resumeWsDebounceTimer);
   _resumeWsDebounceTimer = setTimeout(() => {
     _resumeWsDebounceTimer = null;
     if (!state.supabaseClient || !state.currentUser || document.hidden) return;
     const isWsHealthy = isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined';
-    if (isWsHealthy) {
-      return; // WebSocket sehat -> 0 HTTP request & 0 Log Ingestion!
-    }
-    console.log('[Realtime DB] Menyambungkan ulang WebSocket (' + reason + ')...');
-    setupSupabaseRealtimeListener();
-
-    // Setelah bangun dari sleep/offline, tandai Air Cleaner agar cek 1x fingerprint ringan (~0.2 KB)
-    window._acNeedsFingerprintVerify = true;
-    if (state.activeTab === 'air-cleaner-monitor' && typeof loadAirCleanerFromSupabase === 'function') {
-      loadAirCleanerFromSupabase(false);
-    }
-
-    // Cooldown 5 menit terpadu agar sinyal 4G tambang naik-turun tidak memicu burst GET
     const now = Date.now();
     const lastFetch = window.globalDataCache?.lastFetchTime || 0;
-    if (now - lastFetch >= 300000) {
-      if (typeof loadJobsFromSupabase === 'function') {
-        loadJobsFromSupabase();
+
+    if (!isWsHealthy) {
+      console.log('[Realtime DB] Menyambungkan ulang WebSocket (' + reason + ') + Delta Sync...');
+      setupSupabaseRealtimeListener();
+      window._acNeedsFingerprintVerify = true;
+      if (state.activeTab === 'air-cleaner-monitor' && typeof loadAirCleanerFromSupabase === 'function') {
+        loadAirCleanerFromSupabase(false);
       }
+      // Reconcile ringan langsung via Delta Catch-Up Sync; full reload hanya tiap >= 30 menit
+      if (now - lastFetch >= 1800000 && typeof loadJobsFromSupabase === 'function') {
+        loadJobsFromSupabase();
+      } else {
+        syncDeltaSinceLastActive(reason, true);
+      }
+      return;
     }
-  }, 1500);
+
+    // WebSocket diklaim 'joined': lindungi dari half-open/zombie 4G socket dengan delta catch-up ringan
+    const shouldCatchUp = (reason === 'online') || (reason === 'visible' && wasHiddenMs >= 3000) || (now - (window._lastDeltaSyncAt || 0) >= 60000);
+    if (shouldCatchUp) {
+      syncDeltaSinceLastActive(reason, reason === 'online' || wasHiddenMs >= 3000);
+    }
+  }, 800);
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      window._lastHiddenAt = Date.now();
       // Auto-pause WebSocket bila layar HP mati / background > 2 menit (cegah heartbeat & sleep-disconnect error storm)
       if (_hiddenWsPauseTimer) clearTimeout(_hiddenWsPauseTimer);
       _hiddenWsPauseTimer = setTimeout(() => {
@@ -3154,6 +3387,12 @@ function teardownSupabaseSession() {
     realtimeChannel = null;
     isRealtimeSubscribed = false;
     window._supaRealtimeHealthy = false;
+    window._supaHadSubscribedOnce = false;
+    window._isDeltaSyncing = false;
+    window._lastJobDeltaSyncIso = '';
+    window._lastHistDeltaSyncIso = '';
+    window._lastDeltaSyncAt = 0;
+    window._lastHiddenAt = 0;
     window._rtSubscribedWashChecklist = false;
     window._rtSubscribedAirCleaner = false;
     window._supabaseBootedForNrp = null;
@@ -3261,6 +3500,11 @@ async function initSupabase(forceReinit = false) {
       }
       window._initialBootHistoryPromise = bootHistoryPromise;
 
+      // Buka WebSocket Realtime sejak awal boot agar mutasi selama proses tarik data tidak terlewat
+      if (state.currentUser && typeof setupSupabaseRealtimeListener === 'function') {
+        setupSupabaseRealtimeListener();
+      }
+
       const bootTasks = [
         bootJobsPromise,
         bootHistoryPromise,
@@ -3288,7 +3532,7 @@ async function initSupabase(forceReinit = false) {
         window._highFreqPollingInterval = null;
       }
 
-      // Aktifkan Realtime Murni (Zero Polling, Event-Driven WebSocket Pub/Sub)
+      // Pastikan WebSocket Realtime tersambung
       if (typeof setupSupabaseRealtimeListener === 'function') {
         setupSupabaseRealtimeListener();
       }
@@ -3330,6 +3574,50 @@ function emitJobBroadcastSignal(id, action = 'UPDATE', table = 'jobs', jobData =
 }
 window.emitJobBroadcastSignal = emitJobBroadcastSignal;
 
+function emitJobClosedBroadcast(histRecord, deleteIds = [], isWt = false) {
+  try {
+    if (!histRecord || (!histRecord.id && !histRecord.job_id)) return;
+    const cleanHist = {
+      ...histRecord,
+      fotos: (Array.isArray(histRecord.fotos) ? histRecord.fotos : [])
+        .filter(f => typeof f === 'string' && (f.startsWith('http://') || f.startsWith('https://')))
+    };
+    const payload = {
+      hist: cleanHist,
+      deleteIds: Array.isArray(deleteIds) ? deleteIds.map(String) : [],
+      isWt: Boolean(isWt),
+      sender: (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : 'cli_web')
+    };
+    if (realtimeChannel && isRealtimeSubscribed) {
+      realtimeChannel.send({ type: 'broadcast', event: 'JOB_CLOSED', payload }).catch(() => { });
+    }
+    if (realtimeBroadcastBus) {
+      realtimeBroadcastBus.postMessage({ type: 'JOB_CLOSED', ...payload });
+    }
+  } catch (e) { }
+}
+window.emitJobClosedBroadcast = emitJobClosedBroadcast;
+
+function emitBatchSyncBroadcast(table = 'jobs_lt', rows = []) {
+  try {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    const compactRows = (rows.length <= 8) ? rows.map(r => ({ ...r })) : null;
+    const payload = {
+      table: String(table || 'jobs_lt'),
+      count: rows.length,
+      rows: compactRows,
+      sender: (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : 'cli_web')
+    };
+    if (realtimeChannel && isRealtimeSubscribed) {
+      realtimeChannel.send({ type: 'broadcast', event: 'BATCH_SYNC', payload }).catch(() => { });
+    }
+    if (realtimeBroadcastBus) {
+      realtimeBroadcastBus.postMessage({ type: 'BATCH_SYNC', ...payload });
+    }
+  } catch (e) { }
+}
+window.emitBatchSyncBroadcast = emitBatchSyncBroadcast;
+
 let realtimeBroadcastBus = null;
 try {
   if (typeof BroadcastChannel !== 'undefined') {
@@ -3339,6 +3627,29 @@ try {
       if (data && data.type === 'SCHEDULE_INFO_UPDATED' && data.row) {
         if (typeof _applyScheduleInfoRows === 'function') {
           _applyScheduleInfoRows([data.row]);
+        }
+        return;
+      }
+      if (data && data.type === 'JOB_CLOSED' && data.hist) {
+        const applied = _applyRealtimeHistoryRecord(data.hist, Boolean(data.isWt), true, Array.isArray(data.deleteIds) ? data.deleteIds : null);
+        if (applied) {
+          if (typeof markTabsDirty === 'function') markTabsDirty(window.SCHEDULE_REALTIME_TABS || 'all');
+          debouncedRefreshUI();
+        }
+        return;
+      }
+      if (data && data.type === 'BATCH_SYNC') {
+        if (Array.isArray(data.rows) && data.rows.length > 0) {
+          let ch = 0;
+          for (let i = 0; i < data.rows.length; i++) {
+            if (_upsertActiveJobRowFromCloud(data.rows[i])) ch++;
+          }
+          if (ch > 0) {
+            syncGlobalCacheToState();
+            debouncedRefreshUI();
+          }
+        } else if (typeof syncDeltaSinceLastActive === 'function') {
+          syncDeltaSinceLastActive('bc_bus_batch', true);
         }
         return;
       }
