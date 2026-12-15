@@ -17,12 +17,47 @@
 
 (function () {
   const FIXED_INSPEKSI_AREAS = [
-    'AREA ENGINE ROOM',
-    'AREA HYDRAULIC PUMP ROOM',
-    'AREA BATTERY ROOM',
-    'AREA CONTROL VALVE',
-    'BOTTOM GUARD'
+    { area: 'ENGINE ROOM', desc: 'Tidak terdapat tumpukan batu bara serta kebocoran oli dan fuel' },
+    { area: 'HYDRAULIC PUMP ROOM', desc: 'Tidak terdapat tumpukan batu bara serta kebocoran oli' },
+    { area: 'BATTERY ROOM', desc: 'Tidak terdapat tumpukan batu bara' },
+    { area: 'AREA CONTROL VALVE', desc: 'Tidak terdapat tumpukan batu bara serta kebocoran oli' },
+    { area: 'BOTTOM GUARD', desc: 'Apakah bottom guard sudah di lakukan modifikasi ? (Engine & Main Pump)' }
   ];
+  const CUSTOM_AREA_DESC = 'Tidak terdapat tumpukan batu bara serta kebocoran oli, atau kebocoran fuel';
+
+  const FIXED_AREA_DESC_MAP = new Map(
+    FIXED_INSPEKSI_AREAS.map(a => [_normAreaKeyRaw(a.area), a.desc])
+  );
+
+  function _normAreaKeyRaw(name) {
+    return String(name || '')
+      .toUpperCase()
+      .replace(/^KEBERSIHAN\s+/i, '')
+      .replace(/^AREA\s+(?!CONTROL VALVE\b|LAINNYA\b)/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function _isBadStatus(st) {
+    const v = String(st || '').toLowerCase().trim();
+    return v === 'bad' || v === 'kotor';
+  }
+
+  function _getAreaDesc(areaName, fallbackCustom = false) {
+    const key = _normAreaKeyRaw(areaName);
+    if (FIXED_AREA_DESC_MAP.has(key)) return FIXED_AREA_DESC_MAP.get(key);
+    return fallbackCustom ? CUSTOM_AREA_DESC : CUSTOM_AREA_DESC;
+  }
+
+  function _getWeekLabel(dateStr) {
+    const clean = String(dateStr || '').split('T')[0];
+    const d = new Date(`${clean}T12:00:00`);
+    if (isNaN(d.getTime())) return 'W-';
+    const startOfYear = new Date(d.getFullYear(), 0, 1);
+    const pastDaysOfYear = (d - startOfYear) / 86400000;
+    const weekNum = Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7);
+    return `W${weekNum || 1}`;
+  }
 
   const STORAGE_KEYS = {
     SCHED: 'SE_INSPEKSI_SCHEDULES_V1',
@@ -49,6 +84,8 @@
   let _inspeksiAchDraftItems = [];
   let _inspeksiPicaClosePhotos = [];
   let _pendingDecisionScheduleId = null;
+  let _currentAchUnitNo = '';
+  let _currentAchRefDate = '';
   let _isLoadingInspeksiCloud = false;
   let _lastInspeksiSyncTs = 0;
 
@@ -1371,12 +1408,156 @@
   }
   window.chooseInspeksiDecision = chooseInspeksiDecision;
 
+  function _getOpenPicaMatchesForArea(unitNo, areaName) {
+    _ensureInspeksiState();
+    const uKey = String(unitNo || '').trim().toUpperCase();
+    const aKey = _normAreaKeyRaw(areaName);
+    if (!uKey || !aKey) return { totalCount: 0, entries: [] };
+
+    const entries = [];
+    (state.inspeksiPica || []).forEach(pica => {
+      if (!pica) return;
+      if (String(pica.status || 'open').toLowerCase() !== 'open') return;
+      if (String(pica.no_lambung || '').trim().toUpperCase() !== uKey) return;
+      const items = Array.isArray(pica.temuan_items) ? pica.temuan_items : [];
+      items.forEach(item => {
+        if (_normAreaKeyRaw(item.area) === aKey) {
+          const repeatCount = Math.max(1, Number(item.repeat_count || 1));
+          entries.push({ pica, item, repeatCount });
+        }
+      });
+    });
+    const totalCount = entries.reduce((sum, e) => sum + e.repeatCount, 0);
+    return { totalCount, entries };
+  }
+
+  function _renderRepeatBadge(repeatCount) {
+    const rep = Number(repeatCount || 1);
+    if (rep <= 1) return '';
+    return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 ml-1" title="Temuan yang sama dilaporkan ${rep}x (belum di-close Tim Track)">${rep}x Sama</span>`;
+  }
+
+  function _renderInspeksiAchLast3Weeks(unitNo, refDateStr) {
+    const el = document.getElementById('inspeksi-ach-last3weeks');
+    if (!el) return;
+    _ensureInspeksiState();
+
+    const uKey = String(unitNo || '').trim().toUpperCase();
+    const curRange = _getWeekRange(refDateStr || _todayStr());
+    const unitHist = (state.inspeksiHistory || []).filter(h => h && String(h.no_lambung || '').trim().toUpperCase() === uKey);
+
+    const badges = [];
+    for (let offset = -3; offset <= -1; offset++) {
+      const ws = _addDays(curRange.startDate, offset * 7);
+      const we = _addDays(ws, 6);
+      const wLabel = _getWeekLabel(ws);
+
+      const inWeek = unitHist.filter(h => {
+        const hw = String(h.week_start || '').split('T')[0];
+        const tgl = String(h.tanggal_eksekusi || '').split('T')[0];
+        return (hw && hw === ws) || (tgl >= ws && tgl <= we);
+      }).sort((a, b) => String(b.tanggal_eksekusi || '').localeCompare(String(a.tanggal_eksekusi || '')));
+
+      const achievedRec = inWeek.find(h => String(h.status_final || '').toUpperCase() === 'ACHIEVED');
+      const nonAchRec = !achievedRec ? inWeek.find(h => String(h.status_final || '').toUpperCase() === 'NON_ACH') : null;
+
+      if (achievedRec) {
+        const tglLabel = _formatDateId(achievedRec.tanggal_eksekusi);
+        badges.push(`
+          <button type="button" onclick="openInspeksiDetailModalByHistory('${_esc(achievedRec.id)}')"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
+            title="Klik untuk lihat detail inspeksi ${wLabel} (${tglLabel})">
+            <span>✓ ${wLabel}</span>
+            <span class="text-slate-400">•</span>
+            <span>${_esc(tglLabel)}</span>
+          </button>`);
+      } else if (nonAchRec) {
+        const tglLabel = _formatDateId(nonAchRec.tanggal_eksekusi);
+        badges.push(`
+          <button type="button" onclick="openInspeksiDetailModalByHistory('${_esc(nonAchRec.id)}')"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 transition cursor-pointer"
+            title="Week ${wLabel} berstatus NON-ACH (${tglLabel}) — klik lihat kendala">
+            <span>✕ ${wLabel}</span>
+            <span class="text-slate-400">•</span>
+            <span>${_esc(tglLabel)} (NON-ACH)</span>
+          </button>`);
+      } else {
+        const rangeShort = `${_formatDateId(ws).slice(0, 5)}–${_formatDateId(we).slice(0, 5)}`;
+        badges.push(`
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold bg-rose-50 text-rose-700 border border-rose-300"
+            title="Belum ada action inspeksi pada ${wLabel} (${rangeShort})">
+            <span>✕ ${wLabel}</span>
+            <span class="text-slate-400">•</span>
+            <span>${rangeShort} (Tidak Action)</span>
+          </span>`);
+      }
+    }
+
+    el.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Riwayat Inspeksi 3 Week Terakhir</span>
+        <div class="flex flex-wrap items-center gap-1.5">${badges.join('')}</div>
+      </div>`;
+  }
+
+  function openOpenPicaAreaDetail(unitNo, areaName) {
+    const info = _getOpenPicaMatchesForArea(unitNo, areaName);
+    if (!info || info.entries.length === 0) {
+      showToast('Tidak ada temuan OPEN pada komponen ini.', 'info');
+      return;
+    }
+
+    const firstPica = info.entries[0].pica;
+    document.getElementById('inspeksi-detail-title').textContent = `Temuan OPEN Belum Close • ${unitNo}`;
+    document.getElementById('inspeksi-detail-subtitle').textContent = `${_esc(areaName)} • KGU ${_normCluster(firstPica.cluster)} (${firstPica.lokasi || '-'})`;
+
+    const bodyEl = document.getElementById('inspeksi-detail-body');
+    if (!bodyEl) return;
+
+    bodyEl.innerHTML = `
+      <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-xs">
+        Terdapat <b>${info.totalCount}</b> catatan temuan berstatus <b>OPEN</b> yang belum di-close oleh Tim Track pada komponen <b>${_esc(areaName)}</b>.
+      </div>
+      <div class="space-y-2.5">
+        ${info.entries.map(({ pica, item, repeatCount }) => {
+          const photos = Array.isArray(item.photos) ? item.photos : [];
+          const logs = Array.isArray(item.repeat_logs) ? item.repeat_logs : [];
+          return `
+            <div class="p-3.5 rounded-2xl border border-rose-200 bg-rose-50/40 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-mono text-[10.5px] font-bold text-slate-600">${_esc(pica.id)} • ${_esc(_formatDateId(pica.tanggal))} ${pica.waktu ? _esc(pica.waktu) : ''}</div>
+                <div class="flex items-center gap-1">
+                  ${_renderRepeatBadge(repeatCount)}
+                  <span style="min-width:56px;" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">OPEN</span>
+                </div>
+              </div>
+              <div class="text-[11px] font-bold text-emerald-800">GL Pelapor: ${_esc(pica.gl_name || '-')}</div>
+              <p class="text-slate-800 font-semibold">${_esc(item.keterangan || '-')}</p>
+              ${logs.length > 0 ? `
+                <div class="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
+                  <b>Dilaporkan ulang (Masih Sama):</b> ${logs.map(l => `${_formatDateId(l.tanggal)} (${l.gl_name || '-'})`).join(', ')}
+                </div>` : ''}
+              ${photos.length > 0 ? `
+                <div class="grid grid-cols-3 gap-2">
+                  ${photos.map(src => `<img src="${_esc(src)}" alt="Temuan OPEN" onclick="if(typeof openPhotoPreview==='function')openPhotoPreview(this.src)" class="w-full h-20 object-cover rounded-xl border border-rose-200 cursor-pointer hover:opacity-90">`).join('')}
+                </div>` : ''}
+            </div>`;
+        }).join('')}
+      </div>`;
+
+    toggleModal('modal-inspeksi-detail', true);
+  }
+  window.openOpenPicaAreaDetail = openOpenPicaAreaDetail;
+
   // --------------------------------------------------------------------------
-  // 8. FORM ACH INSPEKSI (5 AREA TETAP + TAMBAH KOMPONEN + EVIDEN KOTOR)
+  // 8. FORM ACH INSPEKSI (5 AREA TETAP + TAMBAH KOMPONEN + EVIDEN BAD)
   // --------------------------------------------------------------------------
   function openInspeksiAchFormModal(scheduleId) {
     const item = (state.inspeksiSchedules || []).find(s => String(s.id) === String(scheduleId));
     if (!item) return;
+
+    _currentAchUnitNo = String(item.no_lambung || '').trim().toUpperCase();
+    _currentAchRefDate = item.week_start || item.tanggal || _todayStr();
 
     _refreshGlDatalistAndFilter();
     document.getElementById('inspeksi-ach-schedule-id').value = item.id;
@@ -1387,33 +1568,66 @@
     const defaultGl = item.gl_name || (state.currentUser?.nama || '');
     document.getElementById('inspeksi-ach-gl-name').value = defaultGl;
 
-    _inspeksiAchDraftItems = FIXED_INSPEKSI_AREAS.map(area => ({
-      area,
+    _inspeksiAchDraftItems = FIXED_INSPEKSI_AREAS.map(cfg => ({
+      area: cfg.area,
+      desc: cfg.desc,
       isCustom: false,
-      status: 'bersih',
+      status: 'good',
+      sameAsOpen: null,
+      matchedPicaId: null,
       keterangan: '',
       photos: []
     }));
 
+    _renderInspeksiAchLast3Weeks(_currentAchUnitNo, _currentAchRefDate);
     renderInspeksiAchAreas();
     toggleModal('modal-inspeksi-ach', true);
   }
   window.openInspeksiAchFormModal = openInspeksiAchFormModal;
 
   function setInspeksiAreaStatus(idx, statusVal) {
-    if (!_inspeksiAchDraftItems[idx]) return;
-    _inspeksiAchDraftItems[idx].status = (statusVal === 'kotor') ? 'kotor' : 'bersih';
-    if (_inspeksiAchDraftItems[idx].status === 'bersih') {
-      _inspeksiAchDraftItems[idx].keterangan = '';
-      _inspeksiAchDraftItems[idx].photos = [];
+    const row = _inspeksiAchDraftItems[idx];
+    if (!row) return;
+    const isBad = _isBadStatus(statusVal);
+    row.status = isBad ? 'bad' : 'good';
+    if (!isBad) {
+      row.sameAsOpen = null;
+      row.matchedPicaId = null;
+      row.keterangan = '';
+      row.photos = [];
+    } else {
+      const openInfo = _getOpenPicaMatchesForArea(_currentAchUnitNo, row.area);
+      if (openInfo.entries.length > 0) {
+        row.sameAsOpen = null;
+        row.matchedPicaId = openInfo.entries[0].pica.id;
+      } else {
+        row.sameAsOpen = false;
+        row.matchedPicaId = null;
+      }
     }
     renderInspeksiAchAreas();
   }
   window.setInspeksiAreaStatus = setInspeksiAreaStatus;
 
+  function setInspeksiSameAsOpen(idx, isSame) {
+    const row = _inspeksiAchDraftItems[idx];
+    if (!row) return;
+    row.sameAsOpen = Boolean(isSame);
+    const openInfo = _getOpenPicaMatchesForArea(_currentAchUnitNo, row.area);
+    row.matchedPicaId = openInfo.entries[0]?.pica?.id || null;
+    if (row.sameAsOpen) {
+      row.keterangan = '';
+      row.photos = [];
+    }
+    renderInspeksiAchAreas();
+  }
+  window.setInspeksiSameAsOpen = setInspeksiSameAsOpen;
+
   function markAllInspeksiAreasClean() {
     _inspeksiAchDraftItems.forEach(a => {
-      a.status = 'bersih';
+      a.status = 'good';
+      a.sameAsOpen = null;
+      a.matchedPicaId = null;
       a.keterangan = '';
       a.photos = [];
     });
@@ -1424,8 +1638,11 @@
   function addInspeksiCustomArea() {
     _inspeksiAchDraftItems.push({
       area: '',
+      desc: CUSTOM_AREA_DESC,
       isCustom: true,
-      status: 'bersih',
+      status: 'good',
+      sameAsOpen: null,
+      matchedPicaId: null,
       keterangan: '',
       photos: []
     });
@@ -1496,61 +1713,108 @@
     const summaryEl = document.getElementById('inspeksi-ach-status-summary');
     if (!container) return;
 
-    const cleanCount = _inspeksiAchDraftItems.filter(a => a.status !== 'kotor').length;
-    const dirtyCount = _inspeksiAchDraftItems.filter(a => a.status === 'kotor').length;
+    const goodCount = _inspeksiAchDraftItems.filter(a => !_isBadStatus(a.status)).length;
+    const badCount = _inspeksiAchDraftItems.filter(a => _isBadStatus(a.status)).length;
     if (summaryEl) {
-      summaryEl.innerHTML = `<span class="text-emerald-700">${cleanCount} Bersih</span> &bull; <span class="${dirtyCount > 0 ? 'text-rose-600' : 'text-slate-500'}">${dirtyCount} Kotor (Temuan)</span>`;
+      summaryEl.innerHTML = `<span class="text-emerald-700">${goodCount} Good</span> &bull; <span class="${badCount > 0 ? 'text-rose-600' : 'text-slate-500'}">${badCount} Bad (Temuan)</span>`;
     }
 
     container.innerHTML = _inspeksiAchDraftItems.map((it, idx) => {
-      const isKotor = (it.status === 'kotor');
+      const isBad = _isBadStatus(it.status);
       const photos = Array.isArray(it.photos) ? it.photos : [];
+      const openInfo = _getOpenPicaMatchesForArea(_currentAchUnitNo, it.area);
+      const hasOpenPica = openInfo.totalCount > 0;
+      const descText = it.desc || _getAreaDesc(it.area, it.isCustom);
+
+      const openCountBtn = hasOpenPica
+        ? `<button type="button" onclick="openOpenPicaAreaDetail('${_esc(_currentAchUnitNo)}', '${_esc(it.area)}')" style="min-width:20px;" class="inline-flex items-center justify-center h-5 px-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[10px] shadow-2xs transition cursor-pointer shrink-0" title="Ada ${openInfo.totalCount} temuan OPEN belum di-close Tim Track — klik lihat detail">${openInfo.totalCount}</button>`
+        : '';
+
+      let badSectionHtml = '';
+      if (isBad) {
+        const showNewInput = !hasOpenPica || it.sameAsOpen === false;
+        const promptOpenHtml = hasOpenPica ? `
+          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-[11px] font-bold text-amber-900">
+                Temuan pada komponen ini masih berstatus <b>OPEN</b> (belum di-close Tim Track). Apakah temuannya masih sama?
+              </p>
+              <button type="button" onclick="openOpenPicaAreaDetail('${_esc(_currentAchUnitNo)}', '${_esc(it.area)}')"
+                class="text-[10.5px] font-extrabold text-rose-700 underline hover:text-rose-800 cursor-pointer shrink-0">
+                Lihat Detail (${openInfo.totalCount})
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="setInspeksiSameAsOpen(${idx}, true)"
+                class="px-3 py-1.5 rounded-lg font-extrabold text-[11px] border transition cursor-pointer ${it.sameAsOpen === true ? 'bg-amber-600 text-white border-amber-600 shadow-2xs' : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'}">
+                ✓ Ya, Masih Sama
+              </button>
+              <button type="button" onclick="setInspeksiSameAsOpen(${idx}, false)"
+                class="px-3 py-1.5 rounded-lg font-extrabold text-[11px] border transition cursor-pointer ${it.sameAsOpen === false ? 'bg-rose-600 text-white border-rose-600 shadow-2xs' : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-50'}">
+                ✕ Tidak, Temuan Berbeda
+              </button>
+            </div>
+            ${it.sameAsOpen === true ? `
+              <p class="text-[10.5px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                Tidak perlu mengisi deskripsi dan foto lagi. Angka pengulangan temuan akan otomatis bertambah di <b>Log PICA Inspeksi</b>.
+              </p>` : ''}
+          </div>` : '';
+
+        const inputsHtml = showNewInput ? `
+          <div>
+            <label class="block text-[11px] font-bold text-rose-700 mb-1">Keterangan Temuan BAD (Wajib)</label>
+            <input type="text" value="${_esc(it.keterangan)}" oninput="updateInspeksiAreaField(${idx}, 'keterangan', this.value)"
+              placeholder="Contoh: Tumpukan batu bara / ceceran oli di area ini..."
+              class="w-full px-2.5 py-1.5 rounded-xl border border-rose-200 bg-white font-medium text-slate-800 text-xs focus:outline-none focus:border-rose-400">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-rose-700 mb-1">Foto Eviden Temuan (Wajib, maks 3 foto)</label>
+            <input type="file" accept="image/*" multiple onchange="handleInspeksiAreaPhotoSelect(${idx}, event)"
+              class="block w-full text-[11px] text-slate-600 file:mr-2.5 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-rose-100 file:text-rose-700 hover:file:bg-rose-200 cursor-pointer">
+            ${photos.length > 0 ? `
+              <div class="mt-2 grid grid-cols-3 gap-2">
+                ${photos.map((src, pIdx) => `
+                  <div class="relative rounded-xl overflow-hidden border border-rose-200 bg-white aspect-video">
+                    <img src="${_esc(src)}" alt="Temuan" class="w-full h-full object-cover">
+                    <button type="button" onclick="removeInspeksiAreaPhoto(${idx}, ${pIdx})"
+                      class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer">✕</button>
+                  </div>`).join('')}
+              </div>` : ''}
+          </div>` : '';
+
+        badSectionHtml = `<div class="pt-2 border-t border-rose-200/80 space-y-2">${promptOpenHtml}${inputsHtml}</div>`;
+      }
+
       return `
-        <div class="rounded-2xl border ${isKotor ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'} p-3 space-y-2.5 transition">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex-1 min-w-[180px] flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-600 font-mono font-bold text-[10px] flex items-center justify-center shrink-0">${idx + 1}</span>
-              ${it.isCustom ? `
-                <input type="text" value="${_esc(it.area)}" oninput="updateInspeksiAreaField(${idx}, 'area', this.value.toUpperCase())"
-                  placeholder="Nama Area Lainnya..."
-                  class="flex-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white font-extrabold text-slate-900 text-xs uppercase focus:outline-none">
-                <button type="button" onclick="removeInspeksiCustomArea(${idx})" title="Hapus Komponen" class="p-1 rounded-lg text-rose-500 hover:bg-rose-100 cursor-pointer">✕</button>
-              ` : `<span class="font-extrabold text-slate-900 text-xs tracking-wide">${_esc(it.area)}</span>`}
+        <div class="rounded-2xl border ${isBad ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'} p-3 space-y-2 transition">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="flex-1 min-w-[200px] flex items-start gap-2">
+              <span class="w-5 h-5 mt-0.5 rounded-full bg-slate-100 text-slate-600 font-mono font-bold text-[10px] flex items-center justify-center shrink-0">${idx + 1}</span>
+              ${openCountBtn}
+              <div class="flex-1 min-w-0">
+                ${it.isCustom ? `
+                  <div class="flex items-center gap-1.5">
+                    <input type="text" value="${_esc(it.area)}" oninput="updateInspeksiAreaField(${idx}, 'area', this.value.toUpperCase())"
+                      placeholder="KEBERSIHAN AREA LAINNYA (isi nama area)..."
+                      class="flex-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white font-extrabold text-slate-900 text-xs uppercase focus:outline-none">
+                    <button type="button" onclick="removeInspeksiCustomArea(${idx})" title="Hapus Komponen" class="p-1 rounded-lg text-rose-500 hover:bg-rose-100 cursor-pointer">✕</button>
+                  </div>
+                ` : `<div class="font-extrabold text-slate-900 text-xs tracking-wide leading-snug">${_esc(it.area)}</div>`}
+                <p class="text-[10.5px] text-slate-500 font-medium leading-snug mt-0.5">${_esc(descText)}</p>
+              </div>
             </div>
             <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 shrink-0">
-              <button type="button" onclick="setInspeksiAreaStatus(${idx}, 'bersih')"
-                class="px-3 py-1 rounded-lg font-extrabold text-[11px] transition cursor-pointer ${!isKotor ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-emerald-50'}">
-                BERSIH
+              <button type="button" onclick="setInspeksiAreaStatus(${idx}, 'good')"
+                class="px-3 py-1 rounded-lg font-extrabold text-[11px] transition cursor-pointer ${!isBad ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-emerald-50'}">
+                GOOD
               </button>
-              <button type="button" onclick="setInspeksiAreaStatus(${idx}, 'kotor')"
-                class="px-3 py-1 rounded-lg font-extrabold text-[11px] transition cursor-pointer ${isKotor ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-rose-50'}">
-                KOTOR
+              <button type="button" onclick="setInspeksiAreaStatus(${idx}, 'bad')"
+                class="px-3 py-1 rounded-lg font-extrabold text-[11px] transition cursor-pointer ${isBad ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-rose-50'}">
+                BAD
               </button>
             </div>
           </div>
-          ${isKotor ? `
-            <div class="pt-2 border-t border-rose-200/80 space-y-2">
-              <div>
-                <label class="block text-[11px] font-bold text-rose-700 mb-1">Keterangan Temuan Kotor (Wajib)</label>
-                <input type="text" value="${_esc(it.keterangan)}" oninput="updateInspeksiAreaField(${idx}, 'keterangan', this.value)"
-                  placeholder="Contoh: Ceceran oli / lumpur tebal di area ini..."
-                  class="w-full px-2.5 py-1.5 rounded-xl border border-rose-200 bg-white font-medium text-slate-800 text-xs focus:outline-none focus:border-rose-400">
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-rose-700 mb-1">Foto Eviden Temuan (Wajib, maks 3 foto)</label>
-                <input type="file" accept="image/*" multiple onchange="handleInspeksiAreaPhotoSelect(${idx}, event)"
-                  class="block w-full text-[11px] text-slate-600 file:mr-2.5 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-rose-100 file:text-rose-700 hover:file:bg-rose-200 cursor-pointer">
-                ${photos.length > 0 ? `
-                  <div class="mt-2 grid grid-cols-3 gap-2">
-                    ${photos.map((src, pIdx) => `
-                      <div class="relative rounded-xl overflow-hidden border border-rose-200 bg-white aspect-video">
-                        <img src="${_esc(src)}" alt="Temuan" class="w-full h-full object-cover">
-                        <button type="button" onclick="removeInspeksiAreaPhoto(${idx}, ${pIdx})"
-                          class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer">✕</button>
-                      </div>`).join('')}
-                  </div>` : ''}
-              </div>
-            </div>` : ''}
+          ${badSectionHtml}
         </div>`;
     }).join('');
   }
@@ -1589,21 +1853,28 @@
     const execTime = document.getElementById('inspeksi-ach-exec-time')?.value || _nowTimeStr();
     const glName = String(document.getElementById('inspeksi-ach-gl-name')?.value || '').trim() || item.gl_name || state.currentUser?.nama || 'GL';
 
-    // Validasi area custom & area KOTOR
+    // Validasi area custom & area BAD
     for (let i = 0; i < _inspeksiAchDraftItems.length; i++) {
       const row = _inspeksiAchDraftItems[i];
       if (row.isCustom && !String(row.area || '').trim()) {
-        showToast(`Nama komponen tambahan ke-${i + 1} (AREA LAINNYA) wajib diisi!`, 'warning');
+        showToast(`Nama komponen tambahan ke-${i + 1} (KEBERSIHAN AREA LAINNYA) wajib diisi!`, 'warning');
         return;
       }
-      if (row.status === 'kotor') {
-        if (!String(row.keterangan || '').trim()) {
-          showToast(`Keterangan temuan untuk "${row.area}" wajib diisi karena status KOTOR!`, 'warning');
+      if (_isBadStatus(row.status)) {
+        const openInfo = _getOpenPicaMatchesForArea(item.no_lambung, row.area);
+        if (openInfo.totalCount > 0 && row.sameAsOpen === null) {
+          showToast(`Pilih apakah temuan pada "${row.area}" masih sama dengan temuan OPEN sebelumnya atau berbeda.`, 'warning');
           return;
         }
-        if (!Array.isArray(row.photos) || row.photos.length === 0) {
-          showToast(`Foto eviden untuk "${row.area}" wajib diunggah karena status KOTOR!`, 'warning');
-          return;
+        if (row.sameAsOpen !== true) {
+          if (!String(row.keterangan || '').trim()) {
+            showToast(`Keterangan temuan untuk "${row.area}" wajib diisi karena status BAD!`, 'warning');
+            return;
+          }
+          if (!Array.isArray(row.photos) || row.photos.length === 0) {
+            showToast(`Foto eviden untuk "${row.area}" wajib diunggah karena status BAD!`, 'warning');
+            return;
+          }
         }
       }
     }
@@ -1613,28 +1884,84 @@
 
     try {
       const histId = `INSP-HIS-${execDate.replace(/-/g, '')}-${item.no_lambung}-${Date.now().toString().slice(-4)}`;
+      const nowIso = new Date().toISOString();
       const uploadedItems = [];
+      const newBadItems = [];
+      const updatedExistingPicaMap = new Map();
+
       for (let i = 0; i < _inspeksiAchDraftItems.length; i++) {
         const row = _inspeksiAchDraftItems[i];
+        const areaUpper = String(row.area || '').trim().toUpperCase();
+        const isBad = _isBadStatus(row.status);
+
+        if (!isBad) {
+          uploadedItems.push({
+            area: areaUpper,
+            desc: row.desc || _getAreaDesc(areaUpper, row.isCustom),
+            isCustom: Boolean(row.isCustom),
+            status: 'good',
+            keterangan: '',
+            photos: []
+          });
+          continue;
+        }
+
+        if (row.sameAsOpen === true) {
+          const openInfo = _getOpenPicaMatchesForArea(item.no_lambung, areaUpper);
+          const matchedEntry = openInfo.entries.find(e => String(e.pica.id) === String(row.matchedPicaId)) || openInfo.entries[0];
+          if (matchedEntry && matchedEntry.pica && matchedEntry.item) {
+            const targetPica = matchedEntry.pica;
+            const targetTi = matchedEntry.item;
+            const newRepeat = Math.max(1, Number(targetTi.repeat_count || 1)) + 1;
+            targetTi.repeat_count = newRepeat;
+            if (!Array.isArray(targetTi.repeat_logs)) targetTi.repeat_logs = [];
+            targetTi.repeat_logs.push({
+              tanggal: execDate,
+              waktu: execTime,
+              gl_name: glName,
+              history_id: histId
+            });
+            targetPica.updated_at = nowIso;
+            updatedExistingPicaMap.set(String(targetPica.id), targetPica);
+
+            uploadedItems.push({
+              area: areaUpper,
+              desc: row.desc || _getAreaDesc(areaUpper, row.isCustom),
+              isCustom: Boolean(row.isCustom),
+              status: 'bad',
+              same_as_open: true,
+              ref_pica_id: targetPica.id,
+              repeat_count: newRepeat,
+              keterangan: `[Masih sama dengan temuan OPEN] ${targetTi.keterangan || ''}`.trim(),
+              photos: Array.isArray(targetTi.photos) ? targetTi.photos : []
+            });
+            continue;
+          }
+        }
+
         let finalPhotos = [];
-        if (row.status === 'kotor' && row.photos.length > 0) {
+        if (Array.isArray(row.photos) && row.photos.length > 0) {
           finalPhotos = await _uploadPhotosBatchWithFallback(row.photos, item.no_lambung, 'INSPEKSI', `${histId}-A${i + 1}`);
         }
-        uploadedItems.push({
-          area: String(row.area || '').trim().toUpperCase(),
+        const badEntry = {
+          area: areaUpper,
+          desc: row.desc || _getAreaDesc(areaUpper, row.isCustom),
           isCustom: Boolean(row.isCustom),
-          status: row.status,
-          keterangan: row.status === 'kotor' ? String(row.keterangan || '').trim() : '',
+          status: 'bad',
+          keterangan: String(row.keterangan || '').trim(),
           photos: finalPhotos
-        });
+        };
+        uploadedItems.push(badEntry);
+        newBadItems.push(badEntry);
       }
 
-      const dirtyItems = uploadedItems.filter(a => a.status === 'kotor');
-      const cleanCount = uploadedItems.filter(a => a.status !== 'kotor').length;
-      const dirtyCount = dirtyItems.length;
-      const hasTemuan = dirtyCount > 0;
-      const picaId = hasTemuan ? `INSP-PICA-${execDate.replace(/-/g, '')}-${item.no_lambung}-${Date.now().toString().slice(-4)}` : null;
-      const nowIso = new Date().toISOString();
+      const goodCount = uploadedItems.filter(a => !_isBadStatus(a.status)).length;
+      const badCount = uploadedItems.filter(a => _isBadStatus(a.status)).length;
+      const hasTemuan = badCount > 0;
+      const hasNewPica = newBadItems.length > 0;
+      const picaId = hasNewPica
+        ? `INSP-PICA-${execDate.replace(/-/g, '')}-${item.no_lambung}-${Date.now().toString().slice(-4)}`
+        : (Array.from(updatedExistingPicaMap.keys())[0] || null);
 
       const histRecord = {
         id: histId,
@@ -1656,8 +1983,8 @@
         non_ach_category: '',
         non_ach_reason: '',
         items: uploadedItems,
-        total_bersih: cleanCount,
-        total_kotor: dirtyCount,
+        total_bersih: goodCount,
+        total_kotor: badCount,
         has_temuan: hasTemuan,
         pica_id: picaId,
         pica_status: hasTemuan ? 'open' : '-',
@@ -1665,9 +1992,9 @@
         updated_at: nowIso
       };
 
-      let picaRecord = null;
-      if (hasTemuan) {
-        picaRecord = {
+      let newPicaRecord = null;
+      if (hasNewPica) {
+        newPicaRecord = {
           id: picaId,
           history_id: histId,
           schedule_id: item.id,
@@ -1679,9 +2006,15 @@
           lokasi: item.lokasi,
           gl_name: glName,
           gl_nrp: item.gl_nrp || state.currentUser?.nrp || '',
-          temuan_items: dirtyItems.map(d => ({ area: d.area, keterangan: d.keterangan, photos: d.photos })),
-          temuan_summary: dirtyItems.map(d => `${d.area}: ${d.keterangan}`).join(' | '),
-          temuan_count: dirtyCount,
+          temuan_items: newBadItems.map(d => ({
+            area: d.area,
+            keterangan: d.keterangan,
+            photos: d.photos,
+            repeat_count: 1,
+            repeat_logs: []
+          })),
+          temuan_summary: newBadItems.map(d => `${d.area}: ${d.keterangan}`).join(' | '),
+          temuan_count: newBadItems.length,
           status: 'open',
           close_notes: '',
           close_photos: [],
@@ -1697,7 +2030,7 @@
       item.status = 'ach';
       item.gl_name = glName;
       item.has_temuan = hasTemuan;
-      item.temuan_count = dirtyCount;
+      item.temuan_count = badCount;
       item.pica_status = hasTemuan ? 'open' : '-';
       item.history_id = histId;
       item.pica_id = picaId;
@@ -1705,26 +2038,32 @@
 
       _ensureInspeksiState();
       state.inspeksiHistory.unshift(histRecord);
-      if (picaRecord) state.inspeksiPica.unshift(picaRecord);
+      if (newPicaRecord) state.inspeksiPica.unshift(newPicaRecord);
       _saveLocalCache();
 
+      const updatedExistingPicas = Array.from(updatedExistingPicaMap.values());
       if (state.supabaseClient) {
         const ops = [
           state.supabaseClient.from('inspeksi_schedules').upsert(item, { onConflict: 'id' }),
           state.supabaseClient.from('inspeksi_history').upsert(histRecord, { onConflict: 'id' })
         ];
-        if (picaRecord) ops.push(state.supabaseClient.from('inspeksi_pica').upsert(picaRecord, { onConflict: 'id' }));
+        if (newPicaRecord) ops.push(state.supabaseClient.from('inspeksi_pica').upsert(newPicaRecord, { onConflict: 'id' }));
+        updatedExistingPicas.forEach(ep => {
+          ops.push(state.supabaseClient.from('inspeksi_pica').upsert(ep, { onConflict: 'id' }));
+        });
         const results = await Promise.all(ops);
         const firstErr = results.find(r => r && r.error)?.error;
         if (firstErr) _warnMissingTableOnce(firstErr);
-        else _emitInspeksiBroadcast('ACH_SUBMITTED', { schedule: item, history: histRecord, pica: picaRecord });
+        else _emitInspeksiBroadcast('ACH_SUBMITTED', { schedule: item, history: histRecord, pica: newPicaRecord || updatedExistingPicas[0] || null });
       }
 
       toggleModal('modal-inspeksi-ach', false);
       renderInspeksiTabByKey(state.activeTab);
       showToast(hasTemuan
-        ? `Inspeksi ${item.no_lambung} selesai! ${dirtyCount} temuan KOTOR masuk ke Log PICA Inspeksi (OPEN).`
-        : `Inspeksi ${item.no_lambung} selesai (Semua Area BERSIH)!`, 'success');
+        ? (hasNewPica
+          ? `Inspeksi ${item.no_lambung} selesai! ${newBadItems.length} temuan BAD masuk ke Log PICA Inspeksi (OPEN).`
+          : `Inspeksi ${item.no_lambung} selesai! Pengulangan temuan sama tercatat di Log PICA Inspeksi.`)
+        : `Inspeksi ${item.no_lambung} selesai (Semua Area GOOD)!`, 'success');
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = 'Submit Inspeksi'; }
     }
@@ -1905,7 +2244,7 @@
     if (chipsEl) {
       chipsEl.innerHTML = `
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">${list.length} Total</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${cleanCnt} Bersih</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${cleanCnt} Good</span>
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">${temuanCnt} Ada Temuan</span>
         ${nonAchCnt > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">${nonAchCnt} NON-ACH</span>` : ''}
       `;
@@ -1941,8 +2280,8 @@
       const hasilHtml = isNonAch
         ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">NON-ACH (${_esc(h.non_ach_category || 'Kendala')})</span>`
         : (h.has_temuan
-          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${h.total_bersih || 0} Bersih • ${h.total_kotor || 0} Kotor</span>`
-          : `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${h.total_bersih || 5} Area Bersih</span>`);
+          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${h.total_bersih || 0} Good • ${h.total_kotor || 0} Bad</span>`
+          : `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${h.total_bersih || 5} Area Good</span>`);
 
       let picaBadge = '<span class="text-slate-400">-</span>';
       if (picaStatus === 'open') picaBadge = '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">OPEN</span>';
@@ -2055,8 +2394,23 @@
     return (state.inspeksiPica || []).filter(p => {
       if (!p) return false;
       const tgl = String(p.tanggal || '').split('T')[0];
-      if (f.dateFrom && tgl < f.dateFrom) return false;
-      if (f.dateTo && tgl > f.dateTo) return false;
+      let dateMatch = true;
+      if (f.dateFrom && tgl < f.dateFrom) dateMatch = false;
+      if (f.dateTo && tgl > f.dateTo) dateMatch = false;
+      if (!dateMatch && String(p.status || 'open').toLowerCase() === 'open') {
+        const items = Array.isArray(p.temuan_items) ? p.temuan_items : [];
+        const hasRecentRepeat = items.some(it =>
+          Array.isArray(it.repeat_logs) && it.repeat_logs.some(l => {
+            const lt = String(l?.tanggal || '').split('T')[0];
+            if (!lt) return false;
+            if (f.dateFrom && lt < f.dateFrom) return false;
+            if (f.dateTo && lt > f.dateTo) return false;
+            return true;
+          })
+        );
+        if (hasRecentRepeat) dateMatch = true;
+      }
+      if (!dateMatch) return false;
       if (clF !== 'all' && _normCluster(p.cluster).toLowerCase() !== clF) return false;
       if (stF !== 'all' && String(p.status || 'open').toLowerCase() !== stF) return false;
       if (srch) {
@@ -2115,7 +2469,7 @@
       const isClosed = (String(p.status || 'open').toLowerCase() === 'close');
 
       const itemsSummaryHtml = items.length > 0
-        ? items.map(it => `<div class="mb-1 last:mb-0"><span class="font-extrabold text-rose-700">${_esc(it.area)}:</span> <span class="text-slate-700">${_esc(it.keterangan)}</span></div>`).join('')
+        ? items.map(it => `<div class="mb-1 last:mb-0"><span class="font-extrabold text-rose-700">${_esc(it.area)}:</span> <span class="text-slate-700">${_esc(it.keterangan)}</span>${_renderRepeatBadge(it.repeat_count)}</div>`).join('')
         : `<span class="text-slate-700">${_esc(p.temuan_summary || '-')}</span>`;
 
       const actionBtn = isClosed
@@ -2185,7 +2539,10 @@
       const items = Array.isArray(pica.temuan_items) ? pica.temuan_items : [];
       findingsEl.innerHTML = items.map(it => `
         <div class="p-3 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-2">
-          <div class="font-extrabold text-rose-800 text-xs">${_esc(it.area)}</div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-extrabold text-rose-800 text-xs">${_esc(it.area)}</div>
+            ${_renderRepeatBadge(it.repeat_count)}
+          </div>
           <p class="text-slate-700 font-medium">${_esc(it.keterangan)}</p>
           ${Array.isArray(it.photos) && it.photos.length > 0 ? `
             <div class="grid grid-cols-3 gap-2">
@@ -2363,13 +2720,20 @@
           <h4 class="font-extrabold text-slate-800 uppercase text-[11px] tracking-wide">Checklist Area Pemeriksaan</h4>
           <div class="space-y-2">
             ${items.map(it => {
-              const dirty = String(it.status || '').toLowerCase() === 'kotor';
+              const dirty = _isBadStatus(it.status);
               const photos = Array.isArray(it.photos) ? it.photos : [];
+              const descLine = it.desc || _getAreaDesc(it.area, it.isCustom);
               return `
                 <div class="p-3 rounded-2xl border ${dirty ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'} space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-extrabold text-slate-900">${_esc(it.area)}</span>
-                    <span style="min-width:64px;" class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${dirty ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">${dirty ? 'KOTOR' : 'BERSIH'}</span>
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1">
+                        <span class="font-extrabold text-slate-900">${_esc(it.area)}</span>
+                        ${_renderRepeatBadge(it.repeat_count)}
+                      </div>
+                      <p class="text-[10px] text-slate-500 mt-0.5">${_esc(descLine)}</p>
+                    </div>
+                    <span style="min-width:64px;" class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${dirty ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">${dirty ? 'BAD' : 'GOOD'}</span>
                   </div>
                   ${dirty ? `
                     <p class="text-slate-700 font-medium">${_esc(it.keterangan || '-')}</p>
@@ -2434,7 +2798,7 @@
     const list = _getFilteredRiwayatInspeksi();
     if (list.length === 0) { showToast('Tidak ada data riwayat untuk diekspor.', 'warning'); return; }
     const aoa = [
-      ['No ID', 'Tgl Eksekusi', 'Waktu', 'No Lambung', 'Type Unit', 'Cluster', 'Lokasi', 'Nama GL', 'Status Final', 'Bersih', 'Kotor', 'Status PICA'],
+      ['No ID', 'Tgl Eksekusi', 'Waktu', 'No Lambung', 'Type Unit', 'Cluster', 'Lokasi', 'Nama GL', 'Status Final', 'Good', 'Bad', 'Status PICA'],
       ...list.map(h => [h.id, h.tanggal_eksekusi, h.waktu_eksekusi, h.no_lambung, h.type_unit, h.cluster, h.lokasi, h.gl_name, h.status_final, h.total_bersih || 0, h.total_kotor || 0, (h.pica_status || '-').toUpperCase()])
     ];
     const wb = XLSX.utils.book_new();

@@ -7405,8 +7405,8 @@
                 <select id="riwayat-inspeksi-filter-status" onchange="onRiwayatInspeksiFilterChange()"
                   class="px-2.5 py-1.5 rounded-full border border-slate-200 bg-white shadow-2xs font-bold text-slate-700 text-[11px] hover:border-slate-300 focus:outline-none cursor-pointer">
                   <option value="all">Semua Status</option>
-                  <option value="bersih">ACH - Semua Bersih</option>
-                  <option value="temuan">ACH - Ada Temuan</option>
+                  <option value="bersih">ACH - Semua Good</option>
+                  <option value="temuan">ACH - Ada Temuan (BAD)</option>
                   <option value="non_ach">NON-ACH</option>
                 </select>
               </div>
@@ -7502,8 +7502,6 @@
             class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"></div>
         </div>
       </div>
-
-
   </div>
   </main>
 
@@ -12854,6 +12852,8 @@
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs flex-1">
         <input type="hidden" id="inspeksi-ach-schedule-id">
+        <!-- Badge Riwayat Inspeksi 3 Week Terakhir -->
+        <div id="inspeksi-ach-last3weeks" class="bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-2.5 space-y-1.5"></div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
           <div>
             <span class="block text-[10px] font-bold text-slate-400 uppercase">Tanggal Eksekusi</span>
@@ -12874,22 +12874,22 @@
 
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-[11px] font-bold text-slate-600">Pilih kondisi masing-masing area (<span
-              class="text-emerald-700">BERSIH</span> / <span class="text-rose-600">KOTOR</span>). Foto &amp; keterangan
-            hanya diisi jika area berstatus <b>KOTOR</b>.</p>
+              class="text-emerald-700">GOOD</span> / <span class="text-rose-600">BAD</span>). Foto &amp; keterangan
+            hanya diisi jika area berstatus <b>BAD</b>.</p>
           <button type="button" onclick="markAllInspeksiAreasClean()"
             class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] cursor-pointer">
-            ✓ Tandai Semua Bersih
+            ✓ Tandai Semua Good
           </button>
         </div>
 
         <!-- Daftar 5 Area Tetap + Area Tambahan -->
         <div id="inspeksi-ach-areas-list" class="space-y-2.5"></div>
 
-        <!-- Tambah Komponen AREA LAINNYA -->
+        <!-- Tambah Komponen KEBERSIHAN AREA LAINNYA -->
         <div class="pt-1">
           <button type="button" onclick="addInspeksiCustomArea()"
             class="w-full py-2.5 px-3 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-700 font-extrabold text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
-            <span>+ Tambah Komponen (AREA LAINNYA)</span>
+            <span>+ Tambah Komponen (KEBERSIHAN AREA LAINNYA)</span>
           </button>
         </div>
       </div>
@@ -13006,7 +13006,7 @@
   </div>
 
   <!-- 8. MODAL DETAIL JOB INSPEKSI LENGKAP (KLIK CLOSE / UNIT RIWAYAT) -->
-  <div id="modal-inspeksi-detail"
+  <div id="modal-inspeksi-detail" style="z-index:60;"
     class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
     <div
       class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
