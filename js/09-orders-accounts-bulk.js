@@ -2767,7 +2767,36 @@ function clearAccountSelection() {
   renderMasterAccountsTable();
 }
 
+const ACCOUNT_ROLE_OPTIONS = [
+  { value: 'admin', label: 'Administrasi' },
+  { value: 'planner', label: 'Planner' },
+  { value: 'gl', label: 'GL (Group Leader)' },
+  { value: 'basecontrol', label: 'Base Control' },
+  { value: 'cmc', label: 'CMC' },
+  { value: 'track', label: 'Track' },
+  { value: 'user', label: 'User' },
+  { value: 'oilman', label: 'Oilman' },
+  { value: 'washingman', label: 'Washingman' }
+];
+
+function _syncSingleRoleSelect(el, prefixOption) {
+  if (!el) return;
+  const prevVal = el.value;
+  const options = prefixOption ? [prefixOption, ...ACCOUNT_ROLE_OPTIONS] : ACCOUNT_ROLE_OPTIONS;
+  el.innerHTML = options.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+  if (prevVal && options.some(o => o.value === prevVal)) {
+    el.value = prevVal;
+  }
+}
+
+function syncAccountRoleSelectOptions() {
+  _syncSingleRoleSelect(document.getElementById('filter-account-role'), { value: 'ALL', label: 'All Role' });
+  _syncSingleRoleSelect(document.getElementById('account-form-role'), null);
+  _syncSingleRoleSelect(document.getElementById('bulk-edit-account-role'), { value: 'NO_CHANGE', label: '-- Jangan Ubah Role --' });
+}
+
 function renderMasterAccountsTable() {
+  syncAccountRoleSelectOptions();
   const tbody = document.getElementById('master-accounts-tbody');
   if (!tbody) return;
 
@@ -2826,8 +2855,9 @@ function renderMasterAccountsTable() {
   const roleColors = {
     admin: 'bg-purple-100 text-purple-800 border-purple-200/80',
     planner: 'bg-indigo-100 text-indigo-800 border-indigo-200/80',
-    gl: 'bg-violet-100 text-violet-800 border-violet-200/80',
+    gl: 'bg-teal-100 text-teal-800 border-teal-200',
     basecontrol: 'bg-indigo-100 text-indigo-800 border-indigo-200/80',
+    cmc: 'bg-slate-100 text-slate-800 border-slate-200',
     track: 'bg-amber-100 text-amber-800 border-amber-200/80',
     user: 'bg-sky-100 text-sky-800 border-sky-200/80',
     oilman: 'bg-emerald-100 text-emerald-800 border-emerald-200/80',
@@ -2887,6 +2917,7 @@ function renderMasterAccountsTable() {
 }
 
 function openAddAccountModal() {
+  syncAccountRoleSelectOptions();
   document.getElementById('account-form-id').value = '';
   document.getElementById('account-modal-title').textContent = 'Tambah Akun Baru';
   document.getElementById('account-form-nrp').value = '';
@@ -2899,6 +2930,7 @@ function openAddAccountModal() {
 }
 
 function openEditAccountModal(identifier) {
+  syncAccountRoleSelectOptions();
   const u = findMasterUser(identifier);
   if (!u) {
     showToast('Data akun pengguna tidak ditemukan!', 'error');
@@ -2944,22 +2976,24 @@ function handleSaveAccount(event) {
   if (origId) {
     const target = findMasterUser(origId);
     if (target) {
+      const defaultJabatan = role === 'gl' ? 'Group Leader (GL)' : (role === 'planner' ? 'Planner' : 'Staff Operasional');
       target.nrp = nrp;
       target.nama = nama;
       target.role = role;
-      target.jabatan = jabatan || target.jabatan || 'Staff Operasional';
+      target.jabatan = jabatan || target.jabatan || defaultJabatan;
       if (pass) target.password = pass;
       target.statusAktif = statusAktif;
       targetAccount = target;
     }
     showToast(`Akun ${nrp} berhasil diperbarui!`, 'success');
   } else {
+    const defaultJabatan = role === 'gl' ? 'Group Leader (GL)' : (role === 'planner' ? 'Planner' : 'Staff Operasional');
     const newAcc = {
       id: String(Date.now()),
       nrp,
       nama,
       role,
-      jabatan: jabatan || 'Staff Operasional',
+      jabatan: jabatan || defaultJabatan,
       password: pass || nrp,
       statusAktif
     };
@@ -3090,6 +3124,7 @@ function openBulkEditAccountsModal() {
     showToast('Pilih minimal 1 akun terlebih dahulu!', 'warning');
     return;
   }
+  syncAccountRoleSelectOptions();
   const count = state.selectedAccountNrps.size;
   const descEl = document.getElementById('bulk-edit-account-count-desc');
   if (descEl) descEl.textContent = `${count} akun terpilih`;
