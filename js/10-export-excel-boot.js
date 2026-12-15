@@ -39,6 +39,7 @@ window.updateAppVersionBadge = updateAppVersionBadge;
  */
 function renderFullMoreMenu() {
   const role = state.currentUser?.role;
+  const isGl = (role === 'gl' || role === 'group_leader');
   const isTrackOrBc = (role === 'track' || role === 'basecontrol' || role === 'base_control' || role === 'cmc');
   const isMp = (role === 'mp_lt' || role === 'mp_wt' || role === 'oilman' || role === 'washingman');
   const isOilman = (role === 'mp_lt' || role === 'oilman');
@@ -46,18 +47,27 @@ function renderFullMoreMenu() {
 
   const trackBcGrid = document.getElementById('more-full-track-bc-grid');
   const adminGrid = document.getElementById('more-full-admin-grid');
+  const glGrid = document.getElementById('more-full-gl-grid');
   const mpGrid = document.getElementById('more-full-mp-grid');
   const bottomLogoutSec = document.getElementById('more-full-bottom-logout-section');
 
-  if (isTrackOrBc) {
+  if (isGl) {
+    if (trackBcGrid) trackBcGrid.classList.add('hidden');
+    if (adminGrid) adminGrid.classList.add('hidden');
+    if (glGrid) glGrid.classList.remove('hidden');
+    if (mpGrid) mpGrid.classList.add('hidden');
+    if (bottomLogoutSec) bottomLogoutSec.classList.remove('hidden');
+  } else if (isTrackOrBc) {
     // Mode HP Track & Base Control: HANYA menampilkan Profil, Form Order, Job Request, Tombol Keluar
     if (trackBcGrid) trackBcGrid.classList.remove('hidden');
     if (adminGrid) adminGrid.classList.add('hidden');
+    if (glGrid) glGrid.classList.add('hidden');
     if (mpGrid) mpGrid.classList.add('hidden');
     if (bottomLogoutSec) bottomLogoutSec.classList.add('hidden');
   } else if (isMp) {
     if (trackBcGrid) trackBcGrid.classList.add('hidden');
     if (adminGrid) adminGrid.classList.add('hidden');
+    if (glGrid) glGrid.classList.add('hidden');
     if (mpGrid) mpGrid.classList.remove('hidden');
     if (bottomLogoutSec) bottomLogoutSec.classList.remove('hidden');
 
@@ -78,11 +88,22 @@ function renderFullMoreMenu() {
       else mpWashChecklistFull.classList.add('hidden');
     }
   } else {
-    // Mode Admin
+    // Mode Admin / Planner
     if (trackBcGrid) trackBcGrid.classList.add('hidden');
     if (adminGrid) adminGrid.classList.remove('hidden');
+    if (glGrid) glGrid.classList.add('hidden');
     if (mpGrid) mpGrid.classList.add('hidden');
     if (bottomLogoutSec) bottomLogoutSec.classList.remove('hidden');
+    const fullMasterCard = document.getElementById('more-full-admin-master');
+    if (fullMasterCard) {
+      fullMasterCard.classList.toggle('hidden', String(role || '').toLowerCase() !== 'admin');
+    }
+  }
+  if (isTrackOrBc) {
+    const trackPicaInspCard = document.getElementById('more-full-track-pica-inspeksi');
+    if (trackPicaInspCard) {
+      trackPicaInspCard.classList.toggle('hidden', String(role || '').toLowerCase() !== 'track');
+    }
   }
 }
 window.renderFullMoreMenu = renderFullMoreMenu;
@@ -101,8 +122,8 @@ window.renderFullMoreMenu = renderFullMoreMenu;
 async function buildScheduleExportData(sourceType) {
   const role = state.currentUser?.role;
   const curRole = String(role || '').toLowerCase();
-  if (!['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'cmc'].includes(curRole)) {
-    showToast('Akses ditolak: Fitur ini hanya tersedia untuk Admin Operasional dan Base Control.', 'error');
+  if (!['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'cmc', 'gl', 'group_leader'].includes(curRole)) {
+    showToast('Akses ditolak: Fitur ini hanya tersedia untuk Admin Operasional, GL, dan Base Control.', 'error');
     return null;
   }
 
@@ -916,11 +937,12 @@ function getFilteredCompletedJobs() {
 
   // 2. Bangun data riwayat lengkap mencakup snapshot terkunci job_history
   const userRole = String(state.currentUser?.role || '').toLowerCase();
-  const isAdmin = (userRole === 'admin');
+  const isAdmin = isAdminOrPlanner(userRole);
   const isBaseControl = ['basecontrol', 'base_control', 'bsc'].includes(userRole);
   const isTrack = ['track', 'tim_track'].includes(userRole);
+  const isGl = ['gl', 'group_leader'].includes(userRole);
   const isCmc = (userRole === 'cmc');
-  const canViewAll = (isAdmin || isBaseControl || isTrack);
+  const canViewAll = (isAdmin || isBaseControl || isTrack || isGl);
   const isWt = (userRole === 'mp_wt' || userRole === 'washingman' || String(state.currentUser?.jabatan || '').toLowerCase().includes('wash'));
 
   const isCompletedFilter = j => {
@@ -1318,8 +1340,8 @@ async function downloadExcelData(sourceType) {
   // Keamanan Akses: Hanya Admin dan Base Control yang diizinkan mengunduh
   const role = state.currentUser?.role;
   const curRole = String(role || '').toLowerCase();
-  if (!['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'cmc'].includes(curRole)) {
-    showToast('Akses ditolak: Fitur unduh Excel hanya tersedia untuk Admin, Base Control, Tim Track, dan CMC.', 'error');
+  if (!['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'cmc', 'gl', 'group_leader'].includes(curRole)) {
+    showToast('Akses ditolak: Fitur unduh Excel hanya tersedia untuk Admin, GL, Base Control, Tim Track, dan CMC.', 'error');
     return;
   }
 
@@ -2096,6 +2118,9 @@ function bootApplication() {
       if (user && (user.role || user.jabatan)) {
         if (user.role === 'mp_lt') user.role = 'oilman';
         if (user.role === 'mp_wt') user.role = 'washingman';
+        if (['gl', 'group_leader', 'group leader'].includes(String(user.role || '').toLowerCase().trim())) {
+          user.role = 'gl';
+        }
 
         if (user.jabatan) {
           const jLower = String(user.jabatan).toLowerCase();
@@ -2107,6 +2132,10 @@ function bootApplication() {
             user.role = 'track';
           } else if (jLower.includes('cmc')) {
             user.role = 'cmc';
+          } else if (String(user.role || '').toLowerCase() !== 'admin' && !jLower.includes('admin') && jLower.includes('planner')) {
+            user.role = 'planner';
+          } else if (String(user.role || '').toLowerCase() !== 'admin' && (jLower.includes('group leader') || /\bgl\b/.test(jLower))) {
+            user.role = 'gl';
           }
         }
 
@@ -2114,11 +2143,15 @@ function bootApplication() {
           user.jabatan = 'Washingman';
         } else if (user.role === 'oilman' && (!user.jabatan || user.jabatan === 'Staff Operasional')) {
           user.jabatan = 'Oilman';
+        } else if (user.role === 'gl' && (!user.jabatan || user.jabatan === 'Staff Operasional')) {
+          user.jabatan = 'Group Leader (GL)';
+        } else if (user.role === 'planner' && (!user.jabatan || user.jabatan === 'Staff Operasional')) {
+          user.jabatan = 'Planner';
         }
 
         state.currentUser = user;
         const _bootRole = String(user.role || '').toLowerCase().trim();
-        const _isExecDash = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_bootRole);
+        const _isExecDash = ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(_bootRole);
         if (typeof ensureSupabaseClient === 'function' && ensureSupabaseClient(false)) {
           window._initialBootJobsPending = true;
           if (_isExecDash) window._initialBootHistoryPending = true;

@@ -847,13 +847,14 @@ function renderCompletedTable() {
     }
   }
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const userRole = String(state.currentUser?.role || '').toLowerCase().trim();
   const userJabatan = String(state.currentUser?.jabatan || '').toLowerCase().trim();
   const isBaseControl = ['basecontrol', 'base_control', 'bsc'].includes(userRole);
   const isTrack = ['track', 'tim_track'].includes(userRole);
+  const isGl = ['gl', 'group_leader'].includes(userRole);
   const isCmc = (userRole === 'cmc');
-  const canViewAll = (isAdmin || isBaseControl || isTrack || isCmc);
+  const canViewAll = (isAdmin || isBaseControl || isTrack || isCmc || isGl);
   const isWt = (!canViewAll && (userRole === 'mp_wt' || userRole === 'washingman' || userJabatan.includes('wash') || userJabatan.includes('water') || userJabatan.includes('cuci') || state.currentUser?.nrp === 'wm'));
   const isLt = (!canViewAll && !isWt && userRole !== 'user');
 
@@ -1784,7 +1785,7 @@ window.renderCompletedPagination = renderCompletedPagination;
 // CONTROLLER & LOGIKA HAPUS MASAL RIWAYAT PEKERJAAN SELESAI
 // ========================================================================
 function toggleCompletedSelectMode() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') showToast('Fitur ini hanya dapat diakses oleh Administrator.', 'warning');
     return;
   }
@@ -2563,7 +2564,7 @@ window.isSmallGreasingNonAchLockedShift1 = isSmallGreasingNonAchLockedShift1;
 
 async function openActionDecision(jobId) {
   const curUserRole = String(state.currentUser?.role || '').toLowerCase();
-  const canExecuteAction = (curUserRole === 'admin' || curUserRole === 'oilman' || curUserRole === 'washingman' || curUserRole === 'mp_lt' || curUserRole === 'mp_wt');
+  const canExecuteAction = (curUserRole === 'admin' || curUserRole === 'planner' || curUserRole === 'oilman' || curUserRole === 'washingman' || curUserRole === 'mp_lt' || curUserRole === 'mp_wt');
   if (!canExecuteAction) {
     showToast('Akses ditolak: Akun Anda dalam mode View Only.', 'info');
     return;
@@ -4716,7 +4717,7 @@ function openAchForm() {
   const oilmanBox = document.getElementById('ach-oilman-condition-box');
   const condSelect = document.getElementById('ach-unit-condition');
   const role = state.currentUser?.role;
-  const canChooseCondition = (role === 'mp_lt' || role === 'mp_wt' || role === 'oilman' || role === 'washingman' || role === 'admin' || role === 'basecontrol');
+  const canChooseCondition = (role === 'mp_lt' || role === 'mp_wt' || role === 'oilman' || role === 'washingman' || role === 'admin' || role === 'planner' || role === 'basecontrol');
   if (oilmanBox) {
     if (canChooseCondition && !isJobRequest) {
       oilmanBox.classList.remove('hidden');
@@ -5086,7 +5087,7 @@ async function submitAchAction(event) {
   const isWashing = (job.cat === 'coal' || job.cat === 'rom' || job.cat === 'non_coal' || (job.id && job.id.startsWith('WTJ')) || job.serviceType === 'watertruck');
   const isTopUpJob = (typeof isTopUpJobRecord === 'function') ? isTopUpJobRecord(job) : false;
   const isSchTopUp = !isJobRequest && isTopUpJob;
-  const canChooseCondition = (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'oilman' || state.currentUser?.role === 'washingman' || state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol');
+  const canChooseCondition = (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'oilman' || state.currentUser?.role === 'washingman' || state.currentUser?.role === 'admin' || state.currentUser?.role === 'planner' || state.currentUser?.role === 'basecontrol');
   const hasConditionBox = canChooseCondition && !isJobRequest;
   const unitCondition = hasConditionBox ? (document.getElementById('ach-unit-condition')?.value || '') : 'normal';
 

@@ -188,7 +188,7 @@ function initWashChecklistModule() {
 
 function switchWashChecklistSubtab(subtabKey) {
   triggerHaptic(8);
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   if (subtabKey === 'upload' && !isAdmin) {
     showToast('Menu ceklist hanya dapat diakses oleh Admin.', 'warning');
     subtabKey = 'monitor';
@@ -1346,7 +1346,7 @@ function renderWashChecklistMonitorTable() {
 
   // Role Protection UI: Jika bukan admin (misal washingman), sembunyikan bar subtab admin
   const adminSubtabs = document.getElementById('wash-check-admin-subtabs');
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   if (adminSubtabs) {
     if (isAdmin) adminSubtabs.classList.remove('hidden');
     else adminSubtabs.classList.add('hidden');
@@ -1876,7 +1876,7 @@ function renderWashChecklistMonitorTable() {
 }
 
 function renderWashChecklistTab() {
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   if (!isAdmin) {
     state.washChecklistSubtab = 'monitor';
   }
@@ -2174,7 +2174,7 @@ function renderWashChecklistDataTable() {
     infoEl.textContent = `Menampilkan ${totalRows === 0 ? 0 : startIdx + 1} - ${endIdx} dari ${totalRows} data ceklist`;
   }
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
 
   tbody.innerHTML = '';
   if (pageItems.length === 0) {

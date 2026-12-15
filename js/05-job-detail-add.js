@@ -105,7 +105,7 @@ function openJobDetailModal(jobId, isBackgroundUpdate = false) {
     return (String(h.job_id) === cId || String(h.id) === cId);
   });
   const isHistoryJob = (state.activeTab === 'completed') || inHistoryArray || (typeof isJobLockedOrFinished === 'function' && isJobLockedOrFinished(job));
-  const canEditLoc = !isHistoryJob && (state.currentUser?.role === 'admin' || state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'oilman' || state.currentUser?.role === 'washingman');
+  const canEditLoc = !isHistoryJob && (state.currentUser?.role === 'admin' || state.currentUser?.role === 'planner' || state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'oilman' || state.currentUser?.role === 'washingman');
   const btnSaveLoc = document.getElementById('detail-modal-btn-save-loc');
   if (btnSaveLoc) {
     if (canEditLoc) btnSaveLoc.classList.remove('hidden');
@@ -449,7 +449,7 @@ function openJobDetailModal(jobId, isBackgroundUpdate = false) {
 
 
   // 12. Akses Hapus & Edit Penugasan / Riwayat (KHUSUS AKSES ADMIN SAJA) - Tampilan Ikon Ringkas
-  const isAdminUser = (state.currentUser?.role === 'admin');
+  const isAdminUser = isAdminOrPlanner();
   const delBtnFooter = document.getElementById('detail-modal-btn-delete-footer');
   if (delBtnFooter) {
     if (isAdminUser) {
@@ -801,7 +801,7 @@ function getEditableArmadaOptionsForJob(job, currentArmada) {
 }
 
 function enterDetailJobEditMode() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Akses ditolak: Hanya Admin yang dapat mengedit data riwayat!', 'error');
     return;
   }
@@ -1088,7 +1088,7 @@ async function handleDetailEditArmadaChange(selectedArmada) {
 window.handleDetailEditArmadaChange = handleDetailEditArmadaChange;
 
 async function saveDetailJobEdit() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Akses ditolak: Hanya Admin yang dapat menyimpan perubahan!', 'error');
     return;
   }
@@ -2014,7 +2014,7 @@ async function saveMpLocationUpdate(e) {
 }
 window.saveMpLocationUpdate = saveMpLocationUpdate;
 function promptDeleteCurrentDetailJob() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Akses ditolak: Hanya Admin yang dapat menghapus jadwal / order!', 'error');
     return;
   }
@@ -2024,7 +2024,7 @@ function promptDeleteCurrentDetailJob() {
 window.promptDeleteCurrentDetailJob = promptDeleteCurrentDetailJob;
 
 function promptDeleteJob(jobId) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Akses ditolak: Hanya Admin yang berhak menghapus data penugasan atau riwayat!', 'error');
     return;
   }
@@ -2045,7 +2045,7 @@ function promptDeleteJob(jobId) {
 
 async function executeDeleteJob() {
   if (!state.jobToDeleteId) return;
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Akses ditolak: Hanya Admin yang berhak menghapus data!', 'error');
     return;
   }
@@ -2354,8 +2354,8 @@ function openAddJobModal(shift = 1, cluster = '', targetType = 'LT', washingRoun
     });
   }
 
-  // Khusus Hak Akses Admin Saja: Siklus & Auto-Generate 1 Bulan (Kecuali Top Up Oil & Air Cleaner -> manual per tanggal)
-  const isAdmin = (state.currentUser?.role === 'admin');
+  // Khusus Hak Akses Admin & Planner: Siklus & Auto-Generate 1 Bulan
+  const isAdmin = isAdminOrPlanner();
   const adminControls = document.getElementById('add-job-admin-controls');
   const monthContainer = document.getElementById('add-job-generate-month-container');
   const chkMonth = document.getElementById('add-job-generate-month');
@@ -3044,7 +3044,7 @@ function _getSchUploadMeta(cat = _schUploadActiveCat) {
 }
 
 function syncAcSchUploadButtonVisibility() {
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
 
   const btnLt = document.getElementById('btn-upload-sch-aircleaner');
   if (btnLt) {
@@ -3078,7 +3078,7 @@ function syncAcSchUploadButtonVisibility() {
 window.syncAcSchUploadButtonVisibility = syncAcSchUploadButtonVisibility;
 
 function openUploadSchAirCleanerModal(explicitCat = null) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Akses ditolak: Hanya Admin yang dapat mengupload jadwal SCH.', 'warning');
     return;
   }
@@ -3825,7 +3825,7 @@ function renderAcSchUploadPreviewTable() {
 
 async function confirmUploadSchAirCleaner() {
   const meta = _getSchUploadMeta(_schUploadActiveCat);
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast(`Akses ditolak: Hanya Admin yang dapat mendaftarkan ${meta.label}.`, 'warning');
     return;
   }
@@ -4266,7 +4266,7 @@ function handleCatChangeInAddModal(val) {
 
   // Tampilkan pilihan pola 3 hari jika kategori Big Digger dan update siklus otomatis
   if (patternContainer) {
-    const isAdmin = (state.currentUser?.role === 'admin');
+    const isAdmin = isAdminOrPlanner();
     if (val === 'digger' && isAdmin) {
       patternContainer.classList.remove('hidden');
       const dVal = document.getElementById('add-job-tanggal')?.value;
@@ -4281,7 +4281,7 @@ function handleCatChangeInAddModal(val) {
   // Atur visibilitas Auto-Generate 1 Bulan: hilangkan untuk Top Up Oil & Air Cleaner (pengisian manual per tanggal)
   const monthContainer = document.getElementById('add-job-generate-month-container');
   const chkMonth = document.getElementById('add-job-generate-month');
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const normCatVal = String(val || '').toLowerCase().trim();
   const isTopUp = (normCatVal === 'topup' || normCatVal === 'top up oil' || normCatVal === 'topup_oil');
   const isAirCleaner = (normCatVal === 'aircleaner' || normCatVal === 'air_cleaner' || normCatVal === 'air cleaner');
@@ -4565,7 +4565,7 @@ function handleSaveNewJob(e) {
   const keterangan = document.getElementById('add-job-keterangan')?.value?.trim() || '';
   const typeUnit = document.getElementById('add-job-type')?.value || getUnitTypeFromMaster(noLambung, 'Unit');
   const washingRound = parseInt(document.getElementById('add-job-washing-round')?.value || '1', 10);
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const normCatForGen = String(cat || '').toLowerCase().trim();
   const isTopUp = (normCatForGen === 'topup' || normCatForGen === 'top up oil' || normCatForGen === 'topup_oil');
   const isAirCleaner = (normCatForGen === 'aircleaner' || normCatForGen === 'air_cleaner' || normCatForGen === 'air cleaner');

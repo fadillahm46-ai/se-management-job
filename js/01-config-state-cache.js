@@ -1209,7 +1209,7 @@ function notifyDataChanged(info) {
   refreshActiveTable();
   if (state.activeTab !== 'dashboard') {
     try {
-      if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol') {
+      if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'planner' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'gl') {
         refreshDashboardData();
       } else {
         renderManpowerDashboard();
@@ -1237,7 +1237,7 @@ if (typeof window !== 'undefined') {
       loadDatabaseSync();
       refreshActiveTable();
       if (state.activeTab === 'dashboard') {
-        if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol') {
+        if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'planner' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'gl') {
           refreshDashboardData();
         } else if (typeof renderManpowerDashboard === 'function') {
           renderManpowerDashboard();
@@ -1247,11 +1247,33 @@ if (typeof window !== 'undefined') {
   });
 }
 
+// Helper Role Operasional: Admin & Planner memiliki akses operasional setara (Planner dibatasi agar tidak bisa membuka/mengubah Data Master)
+function isAdminOrPlanner(roleOrUser) {
+  const raw = typeof roleOrUser === 'string'
+    ? roleOrUser
+    : ((roleOrUser && roleOrUser.role) || (typeof state !== 'undefined' && state.currentUser?.role) || '');
+  const r = String(raw || '').toLowerCase().trim();
+  return r === 'admin' || r === 'planner';
+}
+window.isAdminOrPlanner = isAdminOrPlanner;
+
 // Predefined Mock Users for Verification & Quick Switch
 const MOCK_USERS = [
   { id: 'track-01', nrp: 'track', nama: 'Tim Track Lapangan', password: 'track123', role: 'track', jabatan: 'Tim Track', statusAktif: true },
   { id: 'bsc-01', nrp: 'bsc', nama: 'Base Control', password: 'bsc123', role: 'basecontrol', jabatan: 'Base Control', statusAktif: true },
   { id: 'cmc-01', nrp: 'cmc', nama: 'CMC Operasional', password: 'cmc123', role: 'cmc', jabatan: 'CMC', statusAktif: true },
+  { id: 'gl-01', nrp: 'gl', nama: 'Group Leader', password: 'gl123', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-22005038', nrp: '22005038', nama: 'M. IQBAL H.', password: '22005038', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-18105481', nrp: '18105481', nama: 'BRYAN', password: '18105481', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-25002413', nrp: '25002413', nama: 'RENO SEPTIADI P.', password: '25002413', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-20000527', nrp: '20000527', nama: 'SUWARDI', password: '20000527', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-14100680', nrp: '14100680', nama: 'EKO PERMANA S.', password: '14100680', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-22004963', nrp: '22004963', nama: 'DENNY SUHENDAR', password: '22004963', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-26003515', nrp: '26003515', nama: 'INDRAWAN NUR H.', password: '26003515', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-16111652', nrp: '16111652', nama: 'IRWAN', password: '16111652', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-18074351', nrp: '18074351', nama: 'ACHMAD HARIYANTO', password: '18074351', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'gl-25003415', nrp: '25003415', nama: 'LUKMANNUL HAKIM', password: '25003415', role: 'gl', jabatan: 'Group Leader (GL)', statusAktif: true },
+  { id: 'planner-01', nrp: 'planner', nama: 'Planner Operasional', password: 'planner123', role: 'planner', jabatan: 'Planner', statusAktif: true },
   { id: '1', nrp: 'admin', nama: 'Admin Operasional', password: 'admin123', role: 'admin', jabatan: 'Admin / Planner', statusAktif: true }
 ];
 
@@ -1294,6 +1316,13 @@ const state = {
   airCleanerMonitor: [],
   // State Monitoring Ceklist Washing
   washingChecklists: [],
+  // State Modul Inspeksi Unit Coal
+  inspeksiSchedules: [],
+  inspeksiHistory: [],
+  inspeksiPica: [],
+  inspeksiFilter: { viewMode: 'week', weekStart: '', date: '', cluster: 'all', gl: 'all', search: '' },
+  riwayatInspeksiFilter: { dateFrom: '', dateTo: '', cluster: 'all', status: 'all', search: '' },
+  picaInspeksiFilter: { dateFrom: '', dateTo: '', cluster: 'all', status: 'all', search: '' },
   washChecklistSubtab: 'monitor',
   parsedWashChecklistData: [],
   selectedWashChecklistPreviewIds: new Set(),

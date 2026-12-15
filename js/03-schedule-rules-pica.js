@@ -2293,7 +2293,7 @@ function getPersonnelForArmada(armadaUnit, cluster = 'Selatan', shift = null, ta
 }
 
 function renderArmadaCell(job, isWt = false) {
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const assigned = isArmadaAssigned(job);
   const armadaName = assigned ? getJobArmadaName(job, isWt) : '-';
 
@@ -2314,7 +2314,7 @@ function renderArmadaCell(job, isWt = false) {
 window.renderArmadaCell = renderArmadaCell;
 
 function renderArmadaOnlyCell(job, isWt = false) {
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const assigned = isArmadaAssigned(job);
   const armadaName = assigned ? getJobArmadaName(job, isWt) : '-';
 
@@ -3331,7 +3331,7 @@ window.jumpFromPicaToSchedule = jumpFromPicaToSchedule;
 // CONTROLLER & LOGIKA HAPUS MASAL LOG PICA KENDALA
 // ========================================================================
 function togglePicaSelectMode() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') showToast('Fitur ini hanya dapat diakses oleh Administrator.', 'warning');
     return;
   }
@@ -3728,7 +3728,7 @@ function getYesterdayDateStr(dateStr) {
  * Buka modal konfirmasi untuk menyalin jadwal tanggal kemarin ke tanggal 1 (Generate Shift 1 & 2 sekaligus)
  */
 async function promptApplyYesterdaySchedule(targetCat, targetShift = 'ALL', targetType = 'LT') {
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   if (!isAdmin) {
     showToast('Hanya Admin / Planner yang memiliki akses menyalin jadwal.', 'warning');
     return;
@@ -4078,7 +4078,7 @@ function getJobWashingRound(job) {
 window.getJobWashingRound = getJobWashingRound;
 
 async function quickDuplicateWtWashing1To2(shiftNum = 1) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Hanya akun Admin yang dapat menduplikasi jadwal.', 'warning');
     return;
   }
@@ -4210,7 +4210,7 @@ async function quickDuplicateWtWashing1To2(shiftNum = 1) {
 window.quickDuplicateWtWashing1To2 = quickDuplicateWtWashing1To2;
 
 async function quickDuplicateWtShift(fromShift = 1, toShift = 2) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Hanya akun Admin yang dapat menduplikasi jadwal.', 'warning');
     return;
   }
@@ -4351,7 +4351,7 @@ async function quickDuplicateWtShift(fromShift = 1, toShift = 2) {
 window.quickDuplicateWtShift = quickDuplicateWtShift;
 
 async function quickDuplicateWtFromYesterdayShift(sourceShift = 1, targetShift = 1) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Hanya akun Admin yang dapat menduplikasi jadwal.', 'warning');
     return;
   }
@@ -4528,7 +4528,7 @@ window.quickDuplicateWtFromYesterdayShift = quickDuplicateWtFromYesterdayShift;
 
 // Duplikasi Modal Controls
 function openDuplicateWtScheduleModal() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     showToast('Hanya akun Admin yang dapat menduplikasi jadwal.', 'warning');
     return;
   }
@@ -5333,7 +5333,7 @@ function renderPendingScheduleBanner(sourceType, activeCat, clusterFilter, selec
     return;
   }
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const isMp = !isAdmin;
   const isWt = (sourceType === 'WT');
   const cleanCat = String(activeCat || '').toLowerCase().trim();

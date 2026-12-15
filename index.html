@@ -104,7 +104,7 @@
       const btnSignIn = document.getElementById('btn-sign-in');
       if (btnSignIn) {
         btnSignIn.disabled = false;
-        btnSignIn.innerHTML = '<span>SIGN IN</span><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>';
+        btnSignIn.innerHTML = '<span>SIGN IN</span><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"></path><\/svg>';
       }
     };
 
@@ -703,6 +703,16 @@
               <span>Water Truck</span>
             </button>
 
+            <button onclick="navigateTab('inspeksi')" id="nav-btn-inspeksi"
+              class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
+              <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7l-2.5 2.5L9 13">
+                </path>
+              </svg>
+              <span>Inspeksi</span>
+            </button>
+
             <button onclick="navigateTab('job-requests')" id="nav-btn-admin-jobreq"
               class="hidden w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
               <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -766,6 +776,15 @@
               </svg>
               <span>Riwayat Selesai</span>
             </button>
+            <button onclick="navigateTab('riwayat-inspeksi')" id="nav-btn-riwayat-inspeksi"
+              class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
+              <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                </path>
+              </svg>
+              <span>Riwayat Inspeksi</span>
+            </button>
             <button onclick="navigateTab('air-cleaner-monitor')" id="nav-btn-admin-aircleaner"
               class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
               <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -785,9 +804,19 @@
           </div>
         </div>
 
-        <!-- SECTION 4: KENDALA (Khusus Admin - Dipindah ke atas LAINNYA) -->
+        <!-- SECTION 4: TEMUAN / KENDALA -->
         <div id="sidebar-sec-kendala" class="space-y-1">
-          <span class="px-3 text-[9.5px] font-black text-slate-400 uppercase tracking-wider block">KENDALA</span>
+          <span id="sidebar-sec-kendala-label"
+            class="px-3 text-[9.5px] font-black text-slate-400 uppercase tracking-wider block">TEMUAN</span>
+          <button onclick="navigateTab('pica-inspeksi')" id="nav-btn-pica-inspeksi"
+            class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
+            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+              </path>
+            </svg>
+            <span>Log PICA Inspeksi</span>
+          </button>
           <button onclick="navigateTab('pica')" id="nav-group-pica"
             class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer">
             <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1512,7 +1541,8 @@
                         <div class="flex items-center justify-between mb-1">
                           <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status Kepatuhan
                             Operasi</span>
-                          <span id="dash-compliance-label" class="text-xs font-black text-slate-500">MEMUAT DATA...</span>
+                          <span id="dash-compliance-label" class="text-xs font-black text-slate-500">MEMUAT
+                            DATA...</span>
                         </div>
 
                         <!-- Segmented Bar Horizontal -->
@@ -2681,12 +2711,14 @@
               <div id="lt-filter-grid" class="filter-subrow md:flex md:items-center gap-2">
                 <div class="filter-field-wrap">
                   <span class="mob-filter-field-label hidden">Tanggal Jadwal</span>
-                  <input type="date" id="lt-filter-date" onchange="handleDateFilterChange('lt'); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('lt-schedule');"
+                  <input type="date" id="lt-filter-date"
+                    onchange="handleDateFilterChange('lt'); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('lt-schedule');"
                     class="w-full md:w-auto min-w-0 h-9 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-xs text-center transition">
                 </div>
                 <div id="lt-filter-shift-wrapper" class="filter-field-wrap w-full md:w-auto min-w-0">
                   <span class="mob-filter-field-label hidden">Shift</span>
-                  <select id="lt-filter-shift" onchange="handleLtShiftFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('lt-schedule');"
+                  <select id="lt-filter-shift"
+                    onchange="handleLtShiftFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('lt-schedule');"
                     class="w-full md:w-auto min-w-0 h-9 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-xs text-center truncate cursor-pointer transition">
                     <option value="ALL">All Shift</option>
                     <option value="1">Shift 1 (DWS)</option>
@@ -2695,7 +2727,8 @@
                 </div>
                 <div class="filter-field-wrap w-full md:w-auto min-w-0">
                   <span class="mob-filter-field-label hidden">Cluster</span>
-                  <select id="lt-filter-cluster" onchange="handleLtClusterFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('lt-schedule');"
+                  <select id="lt-filter-cluster"
+                    onchange="handleLtClusterFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('lt-schedule');"
                     class="w-full md:w-auto min-w-0 h-9 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-xs text-center truncate cursor-pointer transition">
                     <option value="ALL" selected>All Cluster</option>
                     <optgroup label="Cluster Utama" id="lt-optgroup-cluster-utama">
@@ -2896,12 +2929,14 @@
               <div id="wt-filter-grid" class="filter-subrow md:flex md:items-center gap-2">
                 <div class="filter-field-wrap">
                   <span class="mob-filter-field-label hidden">Tanggal Jadwal</span>
-                  <input type="date" id="wt-filter-date" onchange="handleDateFilterChange('wt'); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('wt-schedule');"
+                  <input type="date" id="wt-filter-date"
+                    onchange="handleDateFilterChange('wt'); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('wt-schedule');"
                     class="w-full md:w-auto min-w-0 h-9 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-xs text-center transition">
                 </div>
                 <div id="wt-filter-shift-wrapper" class="filter-field-wrap w-full md:w-auto min-w-0">
                   <span class="mob-filter-field-label hidden">Shift</span>
-                  <select id="wt-filter-shift" onchange="handleWtShiftFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('wt-schedule');"
+                  <select id="wt-filter-shift"
+                    onchange="handleWtShiftFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('wt-schedule');"
                     class="w-full md:w-auto min-w-0 h-9 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-xs text-center truncate cursor-pointer transition">
                     <option value="ALL">All Shift</option>
                     <option value="1">Shift 1 (DWS)</option>
@@ -2910,7 +2945,8 @@
                 </div>
                 <div class="filter-field-wrap w-full md:w-auto min-w-0">
                   <span class="mob-filter-field-label hidden">Cluster</span>
-                  <select id="wt-filter-cluster" onchange="handleWtClusterFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('wt-schedule');"
+                  <select id="wt-filter-cluster"
+                    onchange="handleWtClusterFilterChange(this.value); if(typeof updateFilterGroupVisualState==='function') updateFilterGroupVisualState('wt-schedule');"
                     class="w-full md:w-auto min-w-0 h-9 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-xs text-center truncate cursor-pointer transition">
                     <option value="ALL" selected>All Cluster</option>
                     <optgroup label="Cluster Utama">
@@ -3077,7 +3113,8 @@
         <div id="tab-orders" class="tab-pane hidden py-3 md:py-6 flex flex-col items-center">
 
           <!-- KOTAK PILIHAN / TAB SWITCHER (Disembunyikan: Form Order Lapangan dihapus, khusus Admin langsung Penyelesaian Job) -->
-          <div id="order-tab-switcher-wrapper" class="hidden w-full max-w-2xl mx-auto mb-4 flex items-center justify-center">
+          <div id="order-tab-switcher-wrapper"
+            class="hidden w-full max-w-2xl mx-auto mb-4 flex items-center justify-center">
             <div class="inline-flex p-1.5 rounded-2xl bg-slate-200/80 border border-slate-300/80 shadow-xs space-x-1.5">
               <button type="button" id="btn-order-tab-form" onclick="switchOrderSubtab('form')"
                 class="hidden px-5 py-2.5 rounded-xl text-xs font-black tracking-wide transition-all shadow-xs bg-white text-slate-900 cursor-pointer">
@@ -4768,6 +4805,8 @@
                     class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-700">
                     <option value="ALL">All Role</option>
                     <option value="admin">Administrasi</option>
+                    <option value="planner">Planner</option>
+                    <option value="gl">GL (Group Leader)</option>
                     <option value="basecontrol">Base Control</option>
                     <option value="cmc">CMC</option>
                     <option value="track">Track</option>
@@ -5212,8 +5251,7 @@
                       Reset Default
                     </button>
                   </div>
-                  <button type="button" id="btn-save-sched-info-washingman"
-                    onclick="saveScheduleInfoNote('washingman')"
+                  <button type="button" id="btn-save-sched-info-washingman" onclick="saveScheduleInfoNote('washingman')"
                     class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 active:scale-95 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 transition cursor-pointer">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7">
@@ -5633,6 +5671,22 @@
               </div>
             </div>
 
+            <!-- 5b. Log PICA Inspeksi (Khusus Tim Track) -->
+            <div id="more-full-track-pica-inspeksi" onclick="navigateTab('pica-inspeksi')"
+              class="hidden bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Log PICA Inspeksi</h4>
+              </div>
+            </div>
+
             <!-- 6. Tombol Keluar (Di dalam grid persegi) -->
             <div onclick="openProfileLogoutModal()"
               class="bg-white hover:bg-rose-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
@@ -5714,8 +5768,8 @@
               </div>
             </div>
 
-            <!-- 5. Data Master (Persegi) -->
-            <div onclick="navigateTab('master-data')"
+            <!-- 5. Data Master (Persegi - Admin Saja) -->
+            <div id="more-full-admin-master" onclick="navigateTab('master-data')"
               class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
               <div
                 class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100/80 shrink-0">
@@ -5818,6 +5872,155 @@
               </div>
               <div>
                 <h4 class="text-xs font-black text-slate-900 leading-tight">Monitoring Ceklist</h4>
+              </div>
+            </div>
+
+            <!-- Inspeksi (Admin Mode HP) -->
+            <div onclick="navigateTab('inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7l-2.5 2.5L9 13">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Inspeksi</h4>
+              </div>
+            </div>
+
+            <!-- Riwayat Inspeksi (Admin Mode HP) -->
+            <div onclick="navigateTab('riwayat-inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Riwayat Inspeksi</h4>
+              </div>
+            </div>
+
+            <!-- Log PICA Inspeksi (Admin Mode HP) -->
+            <div onclick="navigateTab('pica-inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Log PICA Inspeksi</h4>
+              </div>
+            </div>
+          </div>
+
+          <!-- Grid Menu Kartu 2 Kolom Khusus GL (Group Leader) -->
+          <div id="more-full-gl-grid" class="hidden grid grid-cols-2 gap-3">
+            <div onclick="navigateTab('profile')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Profil Saya</h4>
+              </div>
+            </div>
+            <div onclick="navigateTab('inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7l-2.5 2.5L9 13">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Inspeksi</h4>
+              </div>
+            </div>
+            <div onclick="navigateTab('riwayat-inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Riwayat Inspeksi</h4>
+              </div>
+            </div>
+            <div onclick="navigateTab('air-cleaner-monitor')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Clean Air Cleaner</h4>
+              </div>
+            </div>
+            <div onclick="navigateTab('pica-inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Log PICA Inspeksi</h4>
+              </div>
+            </div>
+            <div onclick="navigateTab('pica')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center border border-rose-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Log PICA Kendala</h4>
+              </div>
+            </div>
+            <div onclick="navigateTab('mp-kontak-pro')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3 col-span-2">
+              <div
+                class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Kontak Pro</h4>
               </div>
             </div>
           </div>
@@ -6198,7 +6401,8 @@
           <!-- Table Container Riwayat Replace Air Cleaner -->
           <div id="ac-replace-table-container"
             class="hidden bg-white rounded-2xl md:rounded-b-none border border-slate-200/80 md:border-b-0 shadow-xs overflow-hidden flex flex-col">
-            <div id="ac-replace-scroll-wrap" class="flex-1 min-h-0 overflow-y-auto overflow-x-auto table-freeze-container"
+            <div id="ac-replace-scroll-wrap"
+              class="flex-1 min-h-0 overflow-y-auto overflow-x-auto table-freeze-container"
               style="max-height: none !important; border-radius: 0 !important;">
               <table class="w-full text-left text-xs border-collapse">
                 <thead id="ac-replace-table-thead"
@@ -7048,6 +7252,255 @@
             </div>
           </div>
         </div>
+
+        <!-- TAB 10: INSPEKSI UNIT COAL (GL Action / Admin & Planner Schedule & Plotting GL) -->
+        <div id="tab-inspeksi" class="tab-pane hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3.5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-base md:text-lg font-extrabold text-slate-900 tracking-tight">Jadwal Inspeksi Unit
+                    Coal</h2>
+                  <span id="inspeksi-week-label"
+                    class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">Week
+                    Aktif</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Jadwal mingguan 1x per unit Excavator Coal (Cluster-First 7
+                  Hari) &amp; Plotting Group Leader</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div id="inspeksi-admin-controls" class="hidden flex-wrap items-center gap-2">
+                  <button type="button" onclick="openInspeksiGenerateModal()"
+                    class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
+                      </path>
+                    </svg>
+                    <span>Generate SCH Mingguan</span>
+                  </button>
+                  <button type="button" onclick="openInspeksiBulkPlotModal()"
+                    class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-800 border border-emerald-200 font-bold text-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z">
+                      </path>
+                    </svg>
+                    <span>Plot GL Massal</span>
+                  </button>
+                </div>
+                <button type="button" onclick="exportInspeksiScheduleExcel()"
+                  class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200 font-bold text-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                  </svg>
+                  <span>Export Excel</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Filter Bar Inspeksi -->
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/80">
+                  <button type="button" id="btn-inspeksi-mode-week" onclick="setInspeksiViewMode('week')"
+                    class="px-3 py-1.5 rounded-lg font-bold text-xs bg-white text-emerald-700 shadow-2xs transition cursor-pointer">
+                    Minggu Ini (7 Hari)
+                  </button>
+                  <button type="button" id="btn-inspeksi-mode-day" onclick="setInspeksiViewMode('day')"
+                    class="px-3 py-1.5 rounded-lg font-bold text-xs text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                    Per Tanggal
+                  </button>
+                </div>
+
+                <div class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-1.5 py-1">
+                  <button type="button" onclick="shiftInspeksiDate(-1)" title="Mundur"
+                    class="w-6 h-6 rounded-lg hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer">&lsaquo;</button>
+                  <input type="date" id="inspeksi-filter-date" onchange="onInspeksiFilterChange()"
+                    class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none px-1 cursor-pointer">
+                  <button type="button" onclick="shiftInspeksiDate(1)" title="Maju"
+                    class="w-6 h-6 rounded-lg hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer">&rsaquo;</button>
+                </div>
+
+                <select id="inspeksi-filter-cluster" onchange="onInspeksiFilterChange()"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-700 text-xs focus:bg-white focus:outline-none">
+                  <option value="all">All Cluster</option>
+                  <option value="Tengah">KGU Tengah</option>
+                  <option value="Selatan">KGU Selatan</option>
+                  <option value="Utara">KGU Utara</option>
+                </select>
+
+                <select id="inspeksi-filter-gl" onchange="onInspeksiFilterChange()"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-700 text-xs focus:bg-white focus:outline-none">
+                  <option value="all">Semua GL</option>
+                </select>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div id="inspeksi-summary-chips" class="flex flex-wrap items-center gap-1.5"></div>
+                <div class="relative flex-1 sm:w-56">
+                  <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                  </span>
+                  <input type="text" id="inspeksi-search-input" oninput="onInspeksiFilterChange()"
+                    placeholder="Cari unit / lokasi / GL..."
+                    class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none text-xs font-medium">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kontainer Tabel Jadwal Inspeksi -->
+          <div id="inspeksi-table-container" class="space-y-3"></div>
+        </div>
+
+        <!-- TAB 11: RIWAYAT INSPEKSI UNIT COAL -->
+        <div id="tab-riwayat-inspeksi" class="tab-pane hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="relative w-full sm:w-40">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                  </span>
+                  <input type="text" id="riwayat-inspeksi-search" oninput="onRiwayatInspeksiFilterChange()"
+                    placeholder="Cari No ID / unit / GL..."
+                    class="w-full pl-8 pr-3 py-1.5 rounded-full border border-slate-200 bg-white shadow-2xs hover:border-slate-300 focus:outline-none text-[11px] font-medium">
+                </div>
+                <label
+                  class="filter-date-pill inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-2xs hover:border-slate-300 transition cursor-pointer text-xs">
+                  <span class="text-slate-500 font-medium text-[11px]">Dari:</span>
+                  <input type="date" id="riwayat-inspeksi-date-from" onchange="onRiwayatInspeksiFilterChange()"
+                    class="bg-transparent font-bold font-mono text-slate-800 focus:outline-none cursor-pointer text-[11px]">
+                </label>
+                <label
+                  class="filter-date-pill inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-2xs hover:border-slate-300 transition cursor-pointer text-xs">
+                  <span class="text-slate-500 font-medium text-[11px]">Ke:</span>
+                  <input type="date" id="riwayat-inspeksi-date-to" onchange="onRiwayatInspeksiFilterChange()"
+                    class="bg-transparent font-bold font-mono text-slate-800 focus:outline-none cursor-pointer text-[11px]">
+                </label>
+                <button type="button" onclick="resetRiwayatInspeksiFilter()"
+                  class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200 shadow-2xs hover:bg-slate-50 active:scale-95 text-slate-600 flex items-center justify-center transition cursor-pointer shrink-0"
+                  title="Reset ke 1 Week Ini (Minggu - Sabtu)" aria-label="Reset Filter Tanggal 1 Week">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                    </path>
+                  </svg>
+                </button>
+                <select id="riwayat-inspeksi-filter-cluster" onchange="onRiwayatInspeksiFilterChange()"
+                  class="px-2.5 py-1.5 rounded-full border border-slate-200 bg-white shadow-2xs font-bold text-slate-700 text-[11px] hover:border-slate-300 focus:outline-none cursor-pointer">
+                  <option value="all">All Cluster</option>
+                  <option value="Tengah">KGU Tengah</option>
+                  <option value="Selatan">KGU Selatan</option>
+                  <option value="Utara">KGU Utara</option>
+                </select>
+                <select id="riwayat-inspeksi-filter-status" onchange="onRiwayatInspeksiFilterChange()"
+                  class="px-2.5 py-1.5 rounded-full border border-slate-200 bg-white shadow-2xs font-bold text-slate-700 text-[11px] hover:border-slate-300 focus:outline-none cursor-pointer">
+                  <option value="all">Semua Status</option>
+                  <option value="bersih">ACH - Semua Bersih</option>
+                  <option value="temuan">ACH - Ada Temuan</option>
+                  <option value="non_ach">NON-ACH</option>
+                </select>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 ml-auto">
+                <div id="riwayat-inspeksi-summary-chips" class="flex flex-wrap items-center gap-1.5"></div>
+                <button type="button" onclick="exportRiwayatInspeksiExcel()"
+                  class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                  </svg>
+                  <span>Export Excel</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="riwayat-inspeksi-table-container"
+            class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"></div>
+        </div>
+
+        <!-- TAB 12: LOG PICA INSPEKSI (Temuan Kotor -> Tindak Lanjut Tim Track OPEN / CLOSE) -->
+        <div id="tab-pica-inspeksi" class="tab-pane hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="relative w-full sm:w-40">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                  </span>
+                  <input type="text" id="pica-inspeksi-search" oninput="onPicaInspeksiFilterChange()"
+                    placeholder="Cari unit / area / GL..."
+                    class="w-full pl-8 pr-3 py-1.5 rounded-full border border-slate-200 bg-white shadow-2xs hover:border-slate-300 focus:outline-none text-[11px] font-medium">
+                </div>
+                <label
+                  class="filter-date-pill inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-2xs hover:border-slate-300 transition cursor-pointer text-xs">
+                  <span class="text-slate-500 font-medium text-[11px]">Dari:</span>
+                  <input type="date" id="pica-inspeksi-date-from" onchange="onPicaInspeksiFilterChange()"
+                    class="bg-transparent font-bold font-mono text-slate-800 focus:outline-none cursor-pointer text-[11px]">
+                </label>
+                <label
+                  class="filter-date-pill inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-2xs hover:border-slate-300 transition cursor-pointer text-xs">
+                  <span class="text-slate-500 font-medium text-[11px]">Ke:</span>
+                  <input type="date" id="pica-inspeksi-date-to" onchange="onPicaInspeksiFilterChange()"
+                    class="bg-transparent font-bold font-mono text-slate-800 focus:outline-none cursor-pointer text-[11px]">
+                </label>
+                <button type="button" onclick="resetPicaInspeksiFilter()"
+                  class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200 shadow-2xs hover:bg-slate-50 active:scale-95 text-slate-600 flex items-center justify-center transition cursor-pointer shrink-0"
+                  title="Reset ke 1 Week Ini (Minggu - Sabtu)" aria-label="Reset Filter Tanggal 1 Week">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                    </path>
+                  </svg>
+                </button>
+                <select id="pica-inspeksi-filter-cluster" onchange="onPicaInspeksiFilterChange()"
+                  class="px-2.5 py-1.5 rounded-full border border-slate-200 bg-white shadow-2xs font-bold text-slate-700 text-[11px] hover:border-slate-300 focus:outline-none cursor-pointer">
+                  <option value="all">All Cluster</option>
+                  <option value="Tengah">KGU Tengah</option>
+                  <option value="Selatan">KGU Selatan</option>
+                  <option value="Utara">KGU Utara</option>
+                </select>
+                <div class="inline-flex items-center rounded-full bg-slate-100 p-0.5 border border-slate-200/80">
+                  <button type="button" id="btn-pica-insp-status-all" onclick="setPicaInspeksiStatusFilter('all')"
+                    class="px-2.5 py-1 rounded-full font-extrabold text-[11px] bg-white text-slate-900 shadow-2xs cursor-pointer inline-flex items-center">Semua</button>
+                  <button type="button" id="btn-pica-insp-status-open" onclick="setPicaInspeksiStatusFilter('open')"
+                    class="px-2.5 py-1 rounded-full font-bold text-[11px] text-rose-700 hover:bg-rose-50 cursor-pointer inline-flex items-center"><span>OPEN</span><span
+                      id="pica-insp-count-open" style="min-width:18px;"
+                      class="ml-1 inline-flex items-center justify-center h-4 px-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">0</span></button>
+                  <button type="button" id="btn-pica-insp-status-close" onclick="setPicaInspeksiStatusFilter('close')"
+                    class="px-2.5 py-1 rounded-full font-bold text-[11px] text-emerald-700 hover:bg-emerald-50 cursor-pointer inline-flex items-center"><span>CLOSE</span><span
+                      id="pica-insp-count-close" style="min-width:18px;"
+                      class="ml-1 inline-flex items-center justify-center h-4 px-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700">0</span></button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 ml-auto">
+                <button type="button" onclick="exportPicaInspeksiExcel()"
+                  class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                  </svg>
+                  <span>Export Excel</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="pica-inspeksi-table-container"
+            class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"></div>
+        </div>
       </div>
 
 
@@ -7078,7 +7531,8 @@
           </span>
           <div class="min-w-0">
             <h3 id="mobile-filter-drawer-title" class="text-sm font-extrabold text-slate-900 truncate">Filter Data</h3>
-            <p id="mobile-filter-drawer-subtitle" class="text-[10.5px] text-slate-400 font-medium">Atur filter lalu klik Terapkan</p>
+            <p id="mobile-filter-drawer-subtitle" class="text-[10.5px] text-slate-400 font-medium">Atur filter lalu klik
+              Terapkan</p>
           </div>
         </div>
         <button type="button" onclick="closeMobileFilterDrawer()" aria-label="Tutup Filter"
@@ -7343,8 +7797,8 @@
           <span class="font-extrabold text-slate-900 text-xs">Log PICA</span>
         </button>
 
-        <!-- 4. Data Master -->
-        <button type="button" onclick="selectMoreMenuTab('master-data')"
+        <!-- 4. Data Master (Khusus Admin) -->
+        <button id="more-modal-admin-master" type="button" onclick="selectMoreMenuTab('master-data')"
           class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-purple-50/70 border border-slate-200/70 hover:border-purple-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
           <div
             class="w-10 h-10 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center mb-2 group-hover:scale-105 transition">
@@ -7435,6 +7889,135 @@
             </svg>
           </div>
           <span class="font-extrabold text-slate-900 text-xs">Monitoring Ceklist</span>
+        </button>
+
+        <!-- Inspeksi (Admin Mobile Modal) -->
+        <button id="more-modal-admin-inspeksi" type="button" onclick="selectMoreMenuTab('inspeksi')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/70 hover:border-emerald-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7l-2.5 2.5L9 13">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Inspeksi</span>
+        </button>
+
+        <!-- Riwayat Inspeksi (Admin Mobile Modal) -->
+        <button id="more-modal-admin-riwayat-inspeksi" type="button" onclick="selectMoreMenuTab('riwayat-inspeksi')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/70 hover:border-indigo-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Riwayat Inspeksi</span>
+        </button>
+
+        <!-- Log PICA Inspeksi (Admin Mobile Modal) -->
+        <button id="more-modal-admin-pica-inspeksi" type="button" onclick="selectMoreMenuTab('pica-inspeksi')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/70 hover:border-indigo-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs col-span-2">
+          <div
+            class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Log PICA Inspeksi</span>
+        </button>
+      </div>
+
+      <!-- Container More Khusus GL (Group Leader) -->
+      <div id="more-modal-gl" class="hidden grid grid-cols-2 gap-2.5 text-xs">
+        <button type="button" onclick="selectMoreMenuTab('profile')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/70 hover:border-blue-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Profil Pengguna</span>
+        </button>
+        <button type="button" onclick="selectMoreMenuTab('inspeksi')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/70 hover:border-emerald-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7l-2.5 2.5L9 13">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Inspeksi</span>
+        </button>
+        <button type="button" onclick="selectMoreMenuTab('riwayat-inspeksi')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/70 hover:border-indigo-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Riwayat Inspeksi</span>
+        </button>
+        <button type="button" onclick="selectMoreMenuTab('air-cleaner-monitor')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-teal-50/70 border border-slate-200/70 hover:border-teal-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Clean Air Cleaner</span>
+        </button>
+        <button type="button" onclick="selectMoreMenuTab('pica-inspeksi')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/70 hover:border-indigo-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Log PICA Inspeksi</span>
+        </button>
+        <button type="button" onclick="selectMoreMenuTab('pica')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-rose-50/70 border border-slate-200/70 hover:border-rose-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs">
+          <div
+            class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Log PICA Kendala</span>
+        </button>
+        <button type="button" onclick="selectMoreMenuTab('mp-kontak-pro')"
+          class="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/70 hover:border-emerald-300 transition active:scale-95 cursor-pointer text-center group shadow-2xs col-span-2">
+          <div
+            class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-1 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z">
+              </path>
+            </svg>
+          </div>
+          <span class="font-extrabold text-slate-900 text-xs">Kontak Pro</span>
         </button>
       </div>
 
@@ -8819,8 +9402,9 @@
             <select id="account-form-role" required
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500 bg-white">
               <option value="admin">Administrasi</option>
+              <option value="planner">Planner (Operasional Tanpa Data Master)</option>
+              <option value="gl">GL (Group Leader)</option>
               <option value="basecontrol">Base Control</option>
-              <option value="cmc">CMC</option>
               <option value="cmc">CMC</option>
               <option value="track">Track</option>
               <option value="user">User</option>
@@ -8917,6 +9501,8 @@
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-800">
             <option value="NO_CHANGE">-- Jangan Ubah Role --</option>
             <option value="admin">Administrasi</option>
+            <option value="planner">Planner (Operasional Tanpa Data Master)</option>
+            <option value="gl">GL (Group Leader)</option>
             <option value="basecontrol">Base Control</option>
             <option value="cmc">CMC</option>
             <option value="track">Track</option>
@@ -9413,8 +9999,10 @@
   <!-- MODAL 3I: UPLOAD EXCEL SCH AIR CLEANER (Admin Only - Format Waktu & Unit) -->
   <div id="modal-upload-sch-aircleaner"
     class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
-    <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl text-left border border-slate-100 overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-gradient-to-r from-sky-50 to-emerald-50/50 shrink-0">
+    <div
+      class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl text-left border border-slate-100 overflow-hidden">
+      <div
+        class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-gradient-to-r from-sky-50 to-emerald-50/50 shrink-0">
         <div class="flex items-center space-x-2.5 min-w-0">
           <div class="w-9 h-9 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -9423,7 +10011,8 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h3 id="sch-upload-modal-title" class="text-sm font-extrabold text-slate-900 truncate">Upload Excel SCH Air Cleaner</h3>
+            <h3 id="sch-upload-modal-title" class="text-sm font-extrabold text-slate-900 truncate">Upload Excel SCH Air
+              Cleaner</h3>
           </div>
         </div>
         <button type="button" onclick="closeUploadSchAirCleanerModal()"
@@ -9441,7 +10030,8 @@
             class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-200 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
         </div>
 
-        <div class="p-3.5 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div
+          class="p-3.5 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center space-x-3 min-w-0">
             <label for="ac-sch-excel-file-input"
               class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs inline-flex items-center space-x-1.5 transition shadow-xs cursor-pointer shrink-0">
@@ -9454,14 +10044,16 @@
             <input type="file" id="ac-sch-excel-file-input" accept=".xlsx,.xls,.csv" class="hidden"
               onchange="handleAcSchExcelFileChange(event)">
             <div class="min-w-0">
-              <p id="ac-sch-upload-filename" class="text-xs font-bold text-slate-700 truncate">Belum ada file dipilih (.xlsx / .xls / .csv)</p>
+              <p id="ac-sch-upload-filename" class="text-xs font-bold text-slate-700 truncate">Belum ada file dipilih
+                (.xlsx / .xls / .csv)</p>
             </div>
           </div>
           <button type="button" onclick="downloadAcSchUploadTemplate()"
             class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-[11px] inline-flex items-center space-x-1 transition cursor-pointer shrink-0">
             <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+              </path>
             </svg>
             <span>Template</span>
           </button>
@@ -9475,7 +10067,8 @@
               <thead class="bg-slate-50 text-slate-600 sticky top-0 z-10 border-b border-slate-200">
                 <tr>
                   <th class="py-2 px-2.5 w-8 text-center">
-                    <input type="checkbox" id="ac-sch-upload-select-all" checked onchange="toggleAllAcSchUploadRows(this.checked)"
+                    <input type="checkbox" id="ac-sch-upload-select-all" checked
+                      onchange="toggleAllAcSchUploadRows(this.checked)"
                       class="rounded border-slate-300 text-sky-600 cursor-pointer">
                   </th>
                   <th class="py-2 px-2.5">Waktu</th>
@@ -9492,8 +10085,10 @@
         </div>
       </div>
 
-      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3 shrink-0">
-        <span id="ac-sch-upload-footer-note" class="text-[11px] text-slate-500">Pilih file Excel berisi tabel Waktu &amp; Unit.</span>
+      <div
+        class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3 shrink-0">
+        <span id="ac-sch-upload-footer-note" class="text-[11px] text-slate-500">Pilih file Excel berisi tabel Waktu
+          &amp; Unit.</span>
         <div class="flex items-center space-x-2">
           <button type="button" onclick="closeUploadSchAirCleanerModal()"
             class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold text-xs transition cursor-pointer">
@@ -10319,8 +10914,7 @@
               </span>
               <div id="detail-modal-edit-realisasi-wrap" class="hidden space-y-1.5">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <input type="date" id="detail-modal-edit-real-tgl"
-                    oninput="handleDetailEditDateChange(this.value)"
+                  <input type="date" id="detail-modal-edit-real-tgl" oninput="handleDetailEditDateChange(this.value)"
                     onchange="handleDetailEditDateChange(this.value)"
                     class="px-2.5 py-1.5 rounded-xl border border-blue-300 bg-white font-mono font-semibold text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 cursor-pointer">
                   <span id="detail-modal-edit-durasi" class="inline-block"></span>
@@ -12053,6 +12647,390 @@
     </div>
   </div>
 
+  <!-- ======================================================================== -->
+  <!-- MODAL MODUL INSPEKSI UNIT COAL (8 MODAL TOP-LEVEL LANGSUNG DI BODY)     -->
+  <!-- ======================================================================== -->
+
+  <!-- 1. MODAL GENERATE SCHEDULE MINGGUAN OTOMATIS (CLUSTER-FIRST 7 HARI) -->
+  <div id="modal-inspeksi-generate"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
+    <div
+      class="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Generate Jadwal Mingguan Inspeksi Unit Coal
+          </h3>
+          <p class="text-[11px] text-slate-500">Pembagian merata 7 hari (1 unit = 1x/minggu), prioritas selesaikan 1
+            kluster utama per hari terlebih dahulu.</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-generate', false)"
+          class="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-200/60 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs flex-1">
+        <div
+          class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-3.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1">Tanggal dalam Mining Week</label>
+            <input type="date" id="inspeksi-gen-date" onchange="refreshInspeksiGeneratePreview()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1">Rentang Week (Minggu – Sabtu)</label>
+            <div id="inspeksi-gen-week-range"
+              class="px-3 py-2 rounded-xl border border-emerald-200 bg-white font-extrabold text-emerald-800">-</div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1">Plot Nama GL Default (Opsional)</label>
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="inspeksi-gen-default-gl" list="inspeksi-gl-datalist"
+                placeholder="Pilih / ketik Nama GL..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800">
+              <button type="button" onclick="applyDefaultGlToGeneratePlan()"
+                class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0 cursor-pointer">Terapkan</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="inspeksi-gen-cluster-plot-bar" class="flex flex-wrap items-center gap-2"></div>
+        <div id="inspeksi-gen-preview-container" class="space-y-2.5"></div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+        <span id="inspeksi-gen-summary-text" class="text-xs font-bold text-slate-600">0 unit coal siap
+          dijadwalkan</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="toggleModal('modal-inspeksi-generate', false)"
+            class="px-4 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Batal</button>
+          <button type="button" id="btn-inspeksi-gen-save" onclick="confirmGenerateWeeklyInspeksi()"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs cursor-pointer">Simpan
+            Jadwal Mingguan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. MODAL TAMBAH / EDIT JADWAL & PLOT GL INSPEKSI -->
+  <div id="modal-inspeksi-add-edit"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="inspeksi-add-modal-title" class="text-sm font-extrabold text-slate-900">Tambah Jadwal Inspeksi Unit
+          </h3>
+          <p class="text-[11px] text-slate-400">Hanya unit Excavator Coal non-ROM yang dapat dipilih</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-add-edit', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <form onsubmit="saveInspeksiScheduleForm(event)" class="space-y-3 text-xs font-semibold">
+        <input type="hidden" id="inspeksi-form-id">
+        <div>
+          <label class="block text-slate-700 mb-1">Tanggal Jadwal</label>
+          <input type="date" id="inspeksi-form-date" required onchange="onInspeksiFormDateChange()"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800">
+        </div>
+        <div>
+          <label class="block text-slate-700 mb-1">No Lambung Unit Coal</label>
+          <select id="inspeksi-form-unit" required onchange="onInspeksiFormUnitChange()"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-slate-700 mb-1">Cluster</label>
+            <input type="text" id="inspeksi-form-cluster" readonly
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 font-bold text-slate-700">
+          </div>
+          <div>
+            <label class="block text-slate-700 mb-1">Lokasi</label>
+            <input type="text" id="inspeksi-form-lokasi"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800">
+          </div>
+        </div>
+        <div>
+          <label class="block text-slate-700 mb-1">Nama Group Leader (GL)</label>
+          <input type="text" id="inspeksi-form-gl" list="inspeksi-gl-datalist" placeholder="Pilih atau ketik Nama GL..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800">
+        </div>
+        <div class="pt-2 flex items-center gap-2">
+          <button type="button" onclick="toggleModal('modal-inspeksi-add-edit', false)"
+            class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">Batal</button>
+          <button type="submit"
+            class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer">Simpan
+            Jadwal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <datalist id="inspeksi-gl-datalist"></datalist>
+
+  <!-- 3. MODAL PLOT GL MASSAL (PER CLUSTER / PER TANGGAL) -->
+  <div id="modal-inspeksi-bulk-plot"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
+    <div
+      class="bg-white rounded-3xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Plotting Nama GL Massal</h3>
+          <p id="inspeksi-bulk-plot-sub" class="text-[11px] text-slate-500">Atur penugasan Nama GL untuk jadwal minggu
+            aktif</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-bulk-plot', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="inspeksi-bulk-plot-body" class="p-4 sm:p-5 overflow-y-auto space-y-2.5 text-xs flex-1"></div>
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2">
+        <button type="button" onclick="toggleModal('modal-inspeksi-bulk-plot', false)"
+          class="px-4 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Batal</button>
+        <button type="button" onclick="saveInspeksiBulkPlot()"
+          class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-xs cursor-pointer">Simpan
+          Plotting GL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. MODAL KEPUTUSAN AKHIR WEEK (ACH vs NON-ACH - MUNCUL DI AKHIR MINGGU) -->
+  <div id="modal-inspeksi-decision"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">Keputusan Realisasi Inspeksi (Akhir Week)</h3>
+          <p id="inspeksi-decision-subtitle" class="text-xs font-bold text-emerald-700 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-decision', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">Karena periode sudah memasuki akhir week, Anda dapat memilih
+        apakah inspeksi unit ini dilaksanakan (<span class="font-bold text-emerald-700">ACH</span>) atau tercatat
+        kendala tidak tercapai (<span class="font-bold text-rose-700">NON-ACH</span>).</p>
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <button type="button" onclick="chooseInspeksiDecision('ach')"
+          class="py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs uppercase tracking-wider shadow-sm transition cursor-pointer">
+          ✓ ACH (Inspeksi)
+        </button>
+        <button type="button" onclick="chooseInspeksiDecision('non_ach')"
+          class="py-3.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-extrabold text-xs uppercase tracking-wider shadow-sm transition cursor-pointer">
+          ✕ NON-ACH
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. MODAL FORM INSPEKSI ACH (5 AREA + TAMBAH KOMPONEN + EVIDEN KOTOR SAJA) -->
+  <div id="modal-inspeksi-ach"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
+    <div
+      class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Form Inspeksi Unit Coal</h3>
+          <p id="inspeksi-ach-subtitle" class="text-[11px] font-bold text-emerald-700 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-ach', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs flex-1">
+        <input type="hidden" id="inspeksi-ach-schedule-id">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
+          <div>
+            <span class="block text-[10px] font-bold text-slate-400 uppercase">Tanggal Eksekusi</span>
+            <input type="date" id="inspeksi-ach-exec-date"
+              class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-800 text-xs">
+          </div>
+          <div>
+            <span class="block text-[10px] font-bold text-slate-400 uppercase">Waktu Eksekusi</span>
+            <input type="time" id="inspeksi-ach-exec-time"
+              class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-800 text-xs">
+          </div>
+          <div>
+            <span class="block text-[10px] font-bold text-slate-400 uppercase">Group Leader (GL)</span>
+            <input type="text" id="inspeksi-ach-gl-name" list="inspeksi-gl-datalist"
+              class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-800 text-xs">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[11px] font-bold text-slate-600">Pilih kondisi masing-masing area (<span
+              class="text-emerald-700">BERSIH</span> / <span class="text-rose-600">KOTOR</span>). Foto &amp; keterangan
+            hanya diisi jika area berstatus <b>KOTOR</b>.</p>
+          <button type="button" onclick="markAllInspeksiAreasClean()"
+            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] cursor-pointer">
+            ✓ Tandai Semua Bersih
+          </button>
+        </div>
+
+        <!-- Daftar 5 Area Tetap + Area Tambahan -->
+        <div id="inspeksi-ach-areas-list" class="space-y-2.5"></div>
+
+        <!-- Tambah Komponen AREA LAINNYA -->
+        <div class="pt-1">
+          <button type="button" onclick="addInspeksiCustomArea()"
+            class="w-full py-2.5 px-3 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-700 font-extrabold text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span>+ Tambah Komponen (AREA LAINNYA)</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+        <span id="inspeksi-ach-status-summary" class="text-xs font-bold text-slate-600">5 area diperiksa</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="toggleModal('modal-inspeksi-ach', false)"
+            class="px-4 py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Batal</button>
+          <button type="button" id="btn-inspeksi-ach-submit" onclick="submitInspeksiAchForm()"
+            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm cursor-pointer">
+            Submit Inspeksi
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. MODAL FORM NON-ACH INSPEKSI (AKHIR WEEK) -->
+  <div id="modal-inspeksi-non-ach"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-rose-700">Laporan NON-ACH Inspeksi</h3>
+          <p id="inspeksi-nonach-subtitle" class="text-xs font-bold text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-non-ach', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <form onsubmit="submitInspeksiNonAchForm(event)" class="space-y-3 text-xs font-semibold">
+        <input type="hidden" id="inspeksi-nonach-schedule-id">
+        <div>
+          <label class="block text-slate-700 mb-1">Kategori Kendala</label>
+          <select id="inspeksi-nonach-category" required
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800">
+            <option value="Unit Breakdown / Service">Unit Breakdown / Service</option>
+            <option value="Unit Standby / Tidak Operasi">Unit Standby / Tidak Operasi</option>
+            <option value="Kendala Cuaca / Hujan">Kendala Cuaca / Hujan</option>
+            <option value="Akses Lokasi Terbatas">Akses Lokasi Terbatas</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-700 mb-1">Keterangan Kendala (Wajib)</label>
+          <textarea id="inspeksi-nonach-reason" rows="3" required
+            placeholder="Jelaskan alasan inspeksi unit tidak tercapai minggu ini..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-rose-400"></textarea>
+        </div>
+        <div class="pt-2 flex items-center gap-2">
+          <button type="button" onclick="toggleModal('modal-inspeksi-non-ach', false)"
+            class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">Batal</button>
+          <button type="submit" id="btn-inspeksi-nonach-submit"
+            class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold cursor-pointer">Simpan
+            NON-ACH</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 7. MODAL CLOSE PICA INSPEKSI (KHUSUS TIM TRACK / ADMIN / PLANNER SAAT KLIK OPEN) -->
+  <div id="modal-inspeksi-pica-close"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
+    <div
+      class="bg-white rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-rose-50/60">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Tindak Lanjut &amp; Close Temuan Inspeksi</h3>
+          <p id="inspeksi-pica-close-subtitle" class="text-[11px] font-bold text-rose-700 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-pica-close', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs flex-1">
+        <input type="hidden" id="inspeksi-pica-close-id">
+        <div id="inspeksi-pica-close-findings" class="space-y-2"></div>
+
+        <div class="border-t border-slate-200 pt-3.5 space-y-3">
+          <div>
+            <label class="block text-slate-800 font-bold mb-1">Keterangan Pembersihan / Penanganan (Wajib)</label>
+            <textarea id="inspeksi-pica-close-notes" rows="3"
+              placeholder="Jelaskan area yang sudah dibersihkan/ditangani oleh Tim Track..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500 font-medium"></textarea>
+          </div>
+          <div>
+            <label class="block text-slate-800 font-bold mb-1">Foto Eviden Sesudah Dibersihkan / Close (Wajib)</label>
+            <input type="file" id="inspeksi-pica-close-photo-input" accept="image/*" multiple
+              onchange="handlePicaInspeksiClosePhotosSelect(event)"
+              class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer">
+            <div id="inspeksi-pica-close-photo-preview" class="mt-2 grid grid-cols-3 gap-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+        <button type="button" onclick="toggleModal('modal-inspeksi-pica-close', false)"
+          class="px-4 py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Batal</button>
+        <button type="button" id="btn-inspeksi-pica-close-submit" onclick="submitInspeksiPicaClose()"
+          class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm cursor-pointer">
+          ✓ Close Temuan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. MODAL DETAIL JOB INSPEKSI LENGKAP (KLIK CLOSE / UNIT RIWAYAT) -->
+  <div id="modal-inspeksi-detail"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center hidden p-3 sm:p-4">
+    <div
+      class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 id="inspeksi-detail-title" class="text-sm sm:text-base font-extrabold text-slate-900">Detail Job Inspeksi
+            Unit</h3>
+          <p id="inspeksi-detail-subtitle" class="text-[11px] font-bold text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="toggleModal('modal-inspeksi-detail', false)"
+          class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="inspeksi-detail-body" class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs flex-1"></div>
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex justify-end">
+        <button type="button" onclick="toggleModal('modal-inspeksi-detail', false)"
+          class="px-4 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION POPUP (Atas Tengah di Mode HP, Kanan Bawah di Desktop) -->
   <div id="toast"
     class="fixed z-[60] top-4 left-1/2 -translate-x-1/2 w-max max-w-[90vw] md:top-auto md:bottom-6 md:right-6 md:left-auto md:translate-x-0 md:w-auto px-4 py-2.5 rounded-full shadow-xl border text-xs font-bold transition-all duration-300 transform -translate-y-12 md:translate-y-24 opacity-0 pointer-events-none inline-flex items-center space-x-2">
@@ -12075,6 +13053,7 @@
   <script src="./js/09-orders-accounts-bulk.js"></script>
   <script src="./js/10-export-excel-boot.js"></script>
   <script src="./js/11-wash-checklist.js"></script>
+  <script src="./js/12-inspeksi.js"></script>
 
 </body>
 

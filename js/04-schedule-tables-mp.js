@@ -6,7 +6,7 @@ function renderLtScheduleTable() {
     updateLtClusterFilterOptions();
   }
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const isMp = !isAdmin;
   const isOilman = (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'oilman');
   const today = getEffectiveTodayString();
@@ -787,7 +787,7 @@ function renderWtScheduleTable() {
   const container = document.getElementById('wt-schedule-table-container');
   if (!container) return;
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const isMp = !isAdmin;
   const isWtPending = (typeof isFilterGroupPending === 'function') && isFilterGroupPending('wt-schedule');
   const maxDate = getEffectiveTodayString();
@@ -1819,7 +1819,7 @@ function findJobById(jobId) {
 
 function isExecutiveDashboardRole(role) {
   const r = String(role || '').toLowerCase().trim();
-  return ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(r);
+  return ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(r);
 }
 window.isExecutiveDashboardRole = isExecutiveDashboardRole;
 
@@ -1833,6 +1833,9 @@ function refreshActiveTable() {
   else if (state.activeTab === 'pica') renderPicaTable();
   else if (state.activeTab === 'air-cleaner-monitor') renderAirCleanerMonitorTable();
   else if (state.activeTab === 'mp-kontak-pro') renderMpKontakProTable();
+  else if (['inspeksi', 'riwayat-inspeksi', 'pica-inspeksi'].includes(state.activeTab) && typeof window.renderInspeksiTabByKey === 'function') {
+    window.renderInspeksiTabByKey(state.activeTab);
+  }
   else if (state.activeTab === 'master-data') {
     if (state.masterActiveSection === 'operators') renderMasterOperatorsTable();
     else if (state.masterActiveSection === 'units') renderMasterUnitsTable();
@@ -2773,7 +2776,7 @@ function renderManpowerDashboard() {
             </span>
           </td>
           <td class="py-2 px-2.5 text-center">
-            ${(state.currentUser?.role === 'admin') ? `
+            ${isAdminOrPlanner() ? `
               <span class="px-3 py-1 rounded-xl bg-emerald-600 text-white font-bold text-[10px] tracking-wider uppercase cursor-default opacity-90 select-none pointer-events-none">ACTION</span>
             ` : `
               <button type="button" onclick="openActionDecision('${job.id}')" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-[10px] tracking-wider uppercase transition shadow-xs cursor-pointer">
@@ -5244,11 +5247,11 @@ function renderCompletedCategories() {
   if (!select) return;
 
   const userRole = state.currentUser?.role;
-  const isAdmin = (userRole === 'admin');
+  const isAdmin = isAdminOrPlanner(userRole);
   const isWt = (userRole === 'mp_wt' || userRole === 'washingman' || String(state.currentUser?.jabatan || '').toLowerCase().includes('wash') || state.currentUser?.nrp === 'wm');
 
   let categories = [];
-  if (isAdmin || userRole === 'basecontrol' || userRole === 'track') {
+  if (isAdmin || userRole === 'basecontrol' || userRole === 'track' || userRole === 'gl') {
     categories = [
       { id: 'all', label: 'Semua Riwayat' },
       { id: 'small', label: 'Small Track' },
@@ -5497,7 +5500,7 @@ function renderJobActionCell(job) {
   }
 
   const curUserRole = String(state.currentUser?.role || '').toLowerCase();
-  const canExecuteAction = (curUserRole === 'admin' || curUserRole === 'oilman' || curUserRole === 'washingman' || curUserRole === 'mp_lt' || curUserRole === 'mp_wt');
+  const canExecuteAction = (curUserRole === 'admin' || curUserRole === 'planner' || curUserRole === 'oilman' || curUserRole === 'washingman' || curUserRole === 'mp_lt' || curUserRole === 'mp_wt');
   if (!canExecuteAction) {
     // Mode View Only (CMC, Base Control, Tim Track, User)
     return `

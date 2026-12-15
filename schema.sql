@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS public.users (
     nrp VARCHAR(50) NOT NULL UNIQUE,
     nama VARCHAR(150) NOT NULL,
     password VARCHAR(100) NOT NULL,
-    role VARCHAR(50) NOT NULL CHECK (role IN ('admin', 'planner', 'user', 'mp_lt', 'mp_wt', 'basecontrol', 'oilman', 'washingman', 'track')),
+    role VARCHAR(50) NOT NULL CHECK (role IN ('admin', 'planner', 'user', 'mp_lt', 'mp_wt', 'basecontrol', 'oilman', 'washingman', 'track', 'gl', 'cmc')),
     jabatan VARCHAR(100),
     no_wa VARCHAR(50),
     status_aktif BOOLEAN NOT NULL DEFAULT TRUE,
@@ -507,3 +507,82 @@ ON CONFLICT (nrp) DO UPDATE SET
     password = EXCLUDED.password,
     role = EXCLUDED.role,
     jabatan = EXCLUDED.jabatan;
+
+-- ==============================================================================
+-- 10. MODUL INSPEKSI UNIT COAL (Sinkron dengan supabase_inspeksi_setup.sql)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.inspeksi_schedules (
+    id VARCHAR(120) PRIMARY KEY,
+    week_start DATE NOT NULL,
+    week_end DATE NOT NULL,
+    tanggal DATE NOT NULL,
+    no_lambung VARCHAR(60) NOT NULL,
+    type_unit VARCHAR(120) DEFAULT '',
+    cluster VARCHAR(100) DEFAULT '',
+    lokasi VARCHAR(150) DEFAULT '',
+    gl_name VARCHAR(150) DEFAULT '',
+    gl_nrp VARCHAR(50) DEFAULT '',
+    status VARCHAR(30) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'ach', 'non_ach')),
+    has_temuan BOOLEAN NOT NULL DEFAULT FALSE,
+    temuan_count INTEGER NOT NULL DEFAULT 0,
+    pica_status VARCHAR(20) NOT NULL DEFAULT '-' CHECK (pica_status IN ('-', 'open', 'close')),
+    history_id VARCHAR(120),
+    pica_id VARCHAR(120),
+    created_by VARCHAR(100) DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.inspeksi_history (
+    id VARCHAR(120) PRIMARY KEY,
+    schedule_id VARCHAR(120),
+    week_start DATE,
+    week_end DATE,
+    tanggal_rencana DATE,
+    tanggal_eksekusi DATE NOT NULL,
+    waktu_eksekusi VARCHAR(20) DEFAULT '',
+    no_lambung VARCHAR(60) NOT NULL,
+    type_unit VARCHAR(120) DEFAULT '',
+    cluster VARCHAR(100) DEFAULT '',
+    lokasi VARCHAR(150) DEFAULT '',
+    gl_name VARCHAR(150) DEFAULT '',
+    gl_nrp VARCHAR(50) DEFAULT '',
+    executed_by VARCHAR(150) DEFAULT '',
+    executed_by_nrp VARCHAR(50) DEFAULT '',
+    status_final VARCHAR(30) NOT NULL CHECK (status_final IN ('ACHIEVED', 'NON_ACH')),
+    non_ach_category VARCHAR(100) DEFAULT '',
+    non_ach_reason TEXT DEFAULT '',
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total_bersih INTEGER NOT NULL DEFAULT 0,
+    total_kotor INTEGER NOT NULL DEFAULT 0,
+    has_temuan BOOLEAN NOT NULL DEFAULT FALSE,
+    pica_id VARCHAR(120),
+    pica_status VARCHAR(20) NOT NULL DEFAULT '-' CHECK (pica_status IN ('-', 'open', 'close')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.inspeksi_pica (
+    id VARCHAR(120) PRIMARY KEY,
+    history_id VARCHAR(120),
+    schedule_id VARCHAR(120),
+    tanggal DATE NOT NULL,
+    waktu VARCHAR(20) DEFAULT '',
+    no_lambung VARCHAR(60) NOT NULL,
+    type_unit VARCHAR(120) DEFAULT '',
+    cluster VARCHAR(100) DEFAULT '',
+    lokasi VARCHAR(150) DEFAULT '',
+    gl_name VARCHAR(150) DEFAULT '',
+    gl_nrp VARCHAR(50) DEFAULT '',
+    temuan_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    temuan_summary TEXT DEFAULT '',
+    temuan_count INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'close')),
+    close_notes TEXT DEFAULT '',
+    close_photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+    closed_by VARCHAR(150) DEFAULT '',
+    closed_by_nrp VARCHAR(50) DEFAULT '',
+    closed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

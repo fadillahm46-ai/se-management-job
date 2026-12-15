@@ -365,7 +365,7 @@ function initOrderSubtabView() {
   currentOrderSubtab = 'direct';
 
   const userRole = String(state.currentUser?.role || '').toLowerCase();
-  if (userRole === 'admin') {
+  if (isAdminOrPlanner(userRole)) {
     if (directPane) directPane.classList.remove('hidden');
     if (lblLt) lblLt.classList.remove('hidden');
     if (lblWt) lblWt.classList.remove('hidden');
@@ -407,7 +407,7 @@ function switchOrderSubtab(subtab) {
   const switcherWrapper = document.getElementById('order-tab-switcher-wrapper');
   if (switcherWrapper) switcherWrapper.classList.add('hidden');
   if (formPane) formPane.classList.add('hidden');
-  if (directPane && state.currentUser?.role === 'admin') {
+  if (directPane && isAdminOrPlanner()) {
     directPane.classList.remove('hidden');
     const curDirectSvc = document.querySelector('input[name="direct-tipe-service"]:checked')?.value || 'lubetruck';
     if (typeof handleDirectServiceTypeChange === 'function') handleDirectServiceTypeChange(curDirectSvc);
@@ -2545,7 +2545,9 @@ function processAccountsFile(file) {
 
         let rawRole = (colRole !== -1 && row[colRole]) ? String(row[colRole]).trim().toLowerCase() : 'user';
         let role = 'user';
-        if (rawRole.includes('admin') || rawRole.includes('planner')) role = 'admin';
+        if (rawRole.includes('admin')) role = 'admin';
+        else if (rawRole.includes('planner')) role = 'planner';
+        else if (rawRole === 'gl' || rawRole.includes('group leader') || rawRole.includes('group_leader')) role = 'gl';
         else if (rawRole.includes('base') || rawRole.includes('bc') || rawRole.includes('dispatcher')) role = 'basecontrol';
         else if (rawRole.includes('track')) role = 'track';
         else if (rawRole.includes('oil') || rawRole.includes('lube') || rawRole.includes('lt')) role = 'oilman';
@@ -2555,6 +2557,8 @@ function processAccountsFile(file) {
         let jabatan = (colJabatan !== -1 && row[colJabatan]) ? String(row[colJabatan]).trim() : '';
         if (!jabatan) {
           if (role === 'admin') jabatan = 'Admin / Planner';
+          else if (role === 'planner') jabatan = 'Planner';
+          else if (role === 'gl') jabatan = 'Group Leader (GL)';
           else if (role === 'basecontrol') role = 'basecontrol', jabatan = 'Radio Room / Dispatcher';
           else if (role === 'oilman') jabatan = 'Crew Lube Truck';
           else if (role === 'washingman') jabatan = 'Crew Water Truck';
@@ -2618,10 +2622,12 @@ function renderAccountsImportPreview() {
       <td class="py-2 px-3 font-bold text-slate-900">${acc.nama}</td>
       <td class="py-2 px-3">
         <span class="px-2 py-0.5 rounded-full text-[9px] font-bold ${acc.role === 'admin' ? 'bg-purple-100 text-purple-800' :
-        acc.role === 'basecontrol' ? 'bg-amber-100 text-amber-800' :
-          acc.role === 'track' ? 'bg-teal-100 text-teal-800' :
-            acc.role === 'oilman' ? 'bg-emerald-100 text-emerald-800' :
-              acc.role === 'washingman' ? 'bg-cyan-100 text-cyan-800' : 'bg-slate-100 text-slate-800'
+        acc.role === 'planner' ? 'bg-indigo-100 text-indigo-800' :
+          acc.role === 'gl' ? 'bg-violet-100 text-violet-800' :
+          acc.role === 'basecontrol' ? 'bg-amber-100 text-amber-800' :
+            acc.role === 'track' ? 'bg-teal-100 text-teal-800' :
+              acc.role === 'oilman' ? 'bg-emerald-100 text-emerald-800' :
+                acc.role === 'washingman' ? 'bg-cyan-100 text-cyan-800' : 'bg-slate-100 text-slate-800'
       }">${acc.role}</span>
       </td>
       <td class="py-2 px-3 text-slate-600">${acc.jabatan}</td>
@@ -2781,8 +2787,10 @@ function renderMasterAccountsTable() {
       if (roleFilter === 'oilman' || roleFilter === 'mp_lt') return r === 'oilman' || r === 'mp_lt';
       if (roleFilter === 'washingman' || roleFilter === 'mp_wt') return r === 'washingman' || r === 'mp_wt';
       if (roleFilter === 'track') return r === 'track' || r === 'tim_track';
+      if (roleFilter === 'gl') return r === 'gl' || r === 'group_leader';
       if (roleFilter === 'basecontrol') return r === 'basecontrol' || r === 'base_control';
       if (roleFilter === 'admin') return r === 'admin';
+      if (roleFilter === 'planner') return r === 'planner';
       if (roleFilter === 'user') return r === 'user';
       return r === roleFilter.toLowerCase();
     });
@@ -2803,6 +2811,8 @@ function renderMasterAccountsTable() {
 
   const roleLabels = {
     admin: 'Administrasi',
+    planner: 'Planner',
+    gl: 'GL (Group Leader)',
     basecontrol: 'Base Control',
     cmc: 'CMC',
     track: 'Track',
@@ -2815,6 +2825,8 @@ function renderMasterAccountsTable() {
 
   const roleColors = {
     admin: 'bg-purple-100 text-purple-800 border-purple-200/80',
+    planner: 'bg-indigo-100 text-indigo-800 border-indigo-200/80',
+    gl: 'bg-violet-100 text-violet-800 border-violet-200/80',
     basecontrol: 'bg-indigo-100 text-indigo-800 border-indigo-200/80',
     track: 'bg-amber-100 text-amber-800 border-amber-200/80',
     user: 'bg-sky-100 text-sky-800 border-sky-200/80',
@@ -2901,6 +2913,7 @@ function openEditAccountModal(identifier) {
   if (r === 'mp_wt') r = 'washingman';
   if (r === 'tim_track') r = 'track';
   if (r === 'base_control') r = 'basecontrol';
+  if (r === 'group_leader' || r === 'group leader') r = 'gl';
   document.getElementById('account-form-role').value = r;
   document.getElementById('account-form-jabatan').value = u.jabatan || '';
   document.getElementById('account-form-password').value = u.password || '';
@@ -3546,7 +3559,7 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
     try {
       _lastJobHistoryFetchTs = Date.now();
       const curHistRole = String(state.currentUser?.role || '').toLowerCase().trim();
-      const isMgmtHistRole = ['admin', 'basecontrol', 'base_control', 'bsc'].includes(curHistRole);
+      const isMgmtHistRole = ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'gl', 'group_leader'].includes(curHistRole);
       if (isMgmtHistRole && scope === 'all' && !hasSpecificRange && (force || !window._hasSanitizedActiveOnce) && typeof sanitizeCompletedJobsInActiveTables === 'function') {
         window._hasSanitizedActiveOnce = true;
         sanitizeCompletedJobsInActiveTables().catch(err => console.warn('[Sanitize Background]', err));
@@ -3715,7 +3728,7 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
         if (state.activeTab === 'wash-checklist-monitor' && typeof renderWashChecklistMonitorTable === 'function') renderWashChecklistMonitorTable();
         if (state.activeTab === 'dashboard') {
           const _hDashRole = String(state.currentUser?.role || '').toLowerCase();
-          const _isMgmtDash = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_hDashRole);
+          const _isMgmtDash = ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(_hDashRole);
           if (_isMgmtDash) {
             if (typeof refreshDashboardData === 'function') refreshDashboardData();
             else if (typeof initKpiSchedulePicaCharts === 'function') initKpiSchedulePicaCharts();
@@ -4054,7 +4067,7 @@ window.executeDeleteJob = executeDeleteJob;
  * Modal Hapus Massal Jadwal (Hapus Tanggal Ini Saja atau Hapus Tanggal Terpilih s/d Akhir Bulan)
  */
 function openBulkDeleteScheduleModal(type = 'LT') {
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   if (!isAdmin) {
     showToast('Akses ditolak: Hanya Admin yang dapat menghapus jadwal massal!', 'error');
     return;
@@ -4201,7 +4214,7 @@ window.executeBulkDeleteSchedule = executeBulkDeleteSchedule;
 // CONTROLLER MODE PILIH / HAPUS MASAL JADWAL (LT & WT)
 // ========================================================================
 function toggleLtScheduleSelectMode() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') showToast('Fitur ini hanya dapat diakses oleh Administrator.', 'warning');
     return;
   }
@@ -4240,7 +4253,7 @@ function cancelLtScheduleSelectMode() {
 window.cancelLtScheduleSelectMode = cancelLtScheduleSelectMode;
 
 function toggleWtScheduleSelectMode() {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') showToast('Fitur ini hanya dapat diakses oleh Administrator.', 'warning');
     return;
   }

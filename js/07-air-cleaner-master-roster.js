@@ -201,7 +201,7 @@ function setAirCleanerCategoryTab(category) {
     if (cycleContainer) cycleContainer.classList.remove('hidden');
     if (replaceContainer) replaceContainer.classList.add('hidden');
     if (cycleLegend) cycleLegend.classList.remove('hidden');
-    if (btnResetAc && state.currentUser?.role === 'admin') btnResetAc.classList.remove('hidden');
+    if (btnResetAc && isAdminOrPlanner()) btnResetAc.classList.remove('hidden');
     renderAirCleanerMonitorTable();
   }
   updateAirCleanerTabButtons();
@@ -313,7 +313,7 @@ function renderAirCleanerReplacementsTable() {
   const endIndex = Math.min(startIndex + pageSize, list.length);
   const pagedList = isAll ? list : list.slice(startIndex, endIndex);
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   const frag = document.createDocumentFragment();
 
   pagedList.forEach((item, idx) => {
@@ -637,7 +637,7 @@ function openReplaceRecordDetail(itemOrId) {
   }
 
   const delBtn = document.getElementById('repdetail-delete-btn');
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
   if (delBtn) {
     if (isAdmin) {
       delBtn.classList.remove('hidden');
@@ -699,7 +699,7 @@ window.copyReplaceRecordReport = copyReplaceRecordReport;
  * Hapus Riwayat Pergantian Air Cleaner (Khusus Administrator)
  */
 async function deleteAirCleanerReplacement(id, noLambung, noId) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') showToast('Fitur hapus riwayat hanya dapat diakses oleh Administrator.', 'warning');
     return;
   }
@@ -1352,8 +1352,8 @@ function updateAirCleanerRecord(noLambung, type, actionType, code, actionDateStr
 }
 
 function resetAirCleanerWeeklyCycle() {
-  // Validasi Otorisasi: Fitur reset siklus HANYA untuk role Admin (Aturan Pengguna)
-  if (state.currentUser?.role !== 'admin') {
+  // Validasi Otorisasi: Fitur reset siklus untuk Admin & Planner
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') {
       showToast('Fitur Reset Siklus Air Cleaner hanya dapat diakses oleh Administrator.', 'warning');
     }
@@ -1378,7 +1378,7 @@ function resetAirCleanerWeeklyCycle() {
 }
 
 function resetUnitAirCleanerCycle(noLambung) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') {
       showToast('Fitur Reset Siklus Air Cleaner hanya dapat diakses oleh Administrator.', 'warning');
     }
@@ -1428,8 +1428,8 @@ window.resetUnitAirCleanerCycle = resetUnitAirCleanerCycle;
 let currentReplaceAcPhotoBase64 = '';
 
 function openReplaceAirCleanerModal(noLambung) {
-  // Fitur Replace Air Cleaner hanya dapat diakses oleh Admin dan Tim Track (bukan oilman atau basecontrol)
-  const canAccess = (state.currentUser?.role === 'admin' || state.currentUser?.role === 'track');
+  // Fitur Replace Air Cleaner hanya dapat diakses oleh Admin, Planner, dan Tim Track
+  const canAccess = (isAdminOrPlanner() || state.currentUser?.role === 'track');
   if (!canAccess) {
     if (typeof showToast === 'function') {
       showToast('Fitur Replace Air Cleaner hanya dapat diakses oleh Administrator dan Tim Track.', 'warning');
@@ -1541,8 +1541,8 @@ async function submitReplaceAirCleaner(event) {
     } catch (e) { }
   }
 
-  // Validasi hak akses: hanya Admin dan Tim Track
-  const canAccess = (state.currentUser?.role === 'admin' || state.currentUser?.role === 'track');
+  // Validasi hak akses: hanya Admin, Planner, dan Tim Track
+  const canAccess = (isAdminOrPlanner() || state.currentUser?.role === 'track');
   if (!canAccess) {
     if (typeof showToast === 'function') {
       showToast('Fitur Replace Air Cleaner hanya dapat diakses oleh Administrator dan Tim Track.', 'warning');
@@ -2547,10 +2547,10 @@ function showAirCleanerActionDetail(noLambung, cleanIdx) {
     fetchSupaPhotos();
   }
 
-  // Tampilkan tombol Hapus HANYA untuk role Admin (Aturan Pengguna)
+  // Tampilkan tombol Hapus untuk role Admin & Planner
   const btnDelete = document.getElementById('btn-delete-ac-entry');
   if (btnDelete) {
-    if (state.currentUser?.role === 'admin') {
+    if (isAdminOrPlanner()) {
       btnDelete.classList.remove('hidden');
     } else {
       btnDelete.classList.add('hidden');
@@ -2604,7 +2604,7 @@ function renderAirCleanerDetailPhotosUI(photos, noLambung, cleanIdx, isLoading =
   const photoEmpty = document.getElementById('ac-detail-photo-empty');
   if (!photoContainer || !photoGrid) return;
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = isAdminOrPlanner();
 
   // 1. KONDISI KHUSUS UNIT SERVICE: Sesuai tampilan menu Riwayat, sembunyikan bagian foto eviden untuk status SERVICE
   if (isService) {
@@ -2746,7 +2746,7 @@ async function handleAirCleanerDetailPhotoUpload(event) {
 window.handleAirCleanerDetailPhotoUpload = handleAirCleanerDetailPhotoUpload;
 
 function deleteAirCleanerDetailPhoto(photoIndex) {
-  if (state.currentUser?.role !== 'admin') {
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') {
       showToast('Fitur hapus foto eviden hanya dapat diakses oleh Administrator.', 'warning');
     }
@@ -2784,8 +2784,8 @@ function deleteAirCleanerDetailPhoto(photoIndex) {
 window.deleteAirCleanerDetailPhoto = deleteAirCleanerDetailPhoto;
 
 async function deleteAirCleanerActionEntry() {
-  // 1. Validasi Otorisasi: Fitur Hapus HANYA untuk role Admin
-  if (state.currentUser?.role !== 'admin') {
+  // 1. Validasi Otorisasi: Fitur Hapus untuk Admin & Planner
+  if (!isAdminOrPlanner()) {
     if (typeof showToast === 'function') {
       showToast('Fitur hapus riwayat Air Cleaner hanya dapat diakses oleh Administrator.', 'warning');
     }
@@ -3208,9 +3208,9 @@ function renderAirCleanerMonitorTable() {
     return;
   }
 
-  // Kontrol visibilitas tombol & Kolom Aksi Replace: Hanya untuk Admin dan Tim Track (dihilangkan untuk oilman & basecontrol)
-  const canReplace = (state.currentUser?.role === 'admin' || state.currentUser?.role === 'track');
-  const isAdmin = (state.currentUser?.role === 'admin');
+  // Kontrol visibilitas tombol & Kolom Aksi Replace: Admin, Planner, dan Tim Track
+  const canReplace = (isAdminOrPlanner() || state.currentUser?.role === 'track');
+  const isAdmin = isAdminOrPlanner();
 
   const btnResetAc = document.getElementById('btn-reset-aircleaner');
   if (btnResetAc) {

@@ -17,7 +17,7 @@ function initKpiSchedulePicaCharts() {
   const _chartDashOnCooldown = Boolean(_chartDashLast && _chartDashLast.key === chartHistRangeKey && (Date.now() - _chartDashLast.ts < 15000));
   const _chartDashInFlight = Boolean(state._dashChartHistInFlight && state._dashChartHistInFlight.key === chartHistRangeKey && (Date.now() - state._dashChartHistInFlight.ts < 15000));
   const _chartDashRole = String(state.currentUser?.role || '').toLowerCase();
-  const _canFetchChartDash = Boolean(state.supabaseClient && state.currentUser && state.activeTab === 'dashboard' && ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_chartDashRole));
+  const _canFetchChartDash = Boolean(state.supabaseClient && state.currentUser && state.activeTab === 'dashboard' && ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(_chartDashRole));
   if (_canFetchChartDash && typeof isDashboardCloudSyncing === 'function' && isDashboardCloudSyncing(startDate, endDate)) {
     if (typeof renderDashboardZeroLoadingState === 'function') renderDashboardZeroLoadingState('Menarik Data...');
     return;
@@ -1060,7 +1060,7 @@ function renderDashboardPicaMatrix() {
   const _picaDashOnCooldown = Boolean(_picaDashLast && _picaDashLast.key === picaMatrixRangeKey && (Date.now() - _picaDashLast.ts < 15000));
   const _picaDashInFlight = Boolean(state._dashPicaHistInFlight && state._dashPicaHistInFlight.key === picaMatrixRangeKey && (Date.now() - state._dashPicaHistInFlight.ts < 15000));
   const _picaDashRole = String(state.currentUser?.role || '').toLowerCase();
-  const _canFetchPicaDash = Boolean(state.supabaseClient && state.currentUser && state.activeTab === 'dashboard' && ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_picaDashRole));
+  const _canFetchPicaDash = Boolean(state.supabaseClient && state.currentUser && state.activeTab === 'dashboard' && ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(_picaDashRole));
   if (_canFetchPicaDash && typeof isDashboardCloudSyncing === 'function' && isDashboardCloudSyncing(startDate, endDate)) {
     if (typeof showTableLazyLoading === 'function') {
       showTableLazyLoading(tbody, 'Menarik data matriks kendala PICA...', 'amber', 5);
@@ -1455,7 +1455,10 @@ async function handleLoginSubmit(event) {
         (nrpLower === 'bsc' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
         (nrpLower === 'bc01' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
         (nrpLower === 'basecontrol' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
-        (nrpLower === 'cmc' && (uNrpLower === 'cmc' || uNrpLower === 'cmc01'));
+        (nrpLower === 'cmc' && (uNrpLower === 'cmc' || uNrpLower === 'cmc01')) ||
+        (nrpLower === 'planner' && (uNrpLower === 'planner' || uNrpLower === 'planner01')) ||
+        (nrpLower === 'gl' && (uNrpLower === 'gl' || uNrpLower === 'gl01')) ||
+        (nrpLower === 'gl01' && (uNrpLower === 'gl' || uNrpLower === 'gl01'));
 
       if (!matchNrp) return false;
 
@@ -1473,6 +1476,9 @@ async function handleLoginSubmit(event) {
         (nrpLower === 'bsc' && password === 'bsc123') ||
         (nrpLower === 'bc01' && password === 'bsc123') ||
         (nrpLower === 'cmc' && password === 'cmc123') ||
+        (nrpLower === 'planner' && password === 'planner123') ||
+        (nrpLower === 'gl' && password === 'gl123') ||
+        (nrpLower === 'gl01' && password === 'gl123') ||
         (password.toLowerCase() === uNrpLower) ||
         (password.toLowerCase() === nrpLower);
 
@@ -1504,6 +1510,8 @@ async function handleLoginSubmit(event) {
       // Normalisasi role dan jabatan pengguna sistem secara akurat
       if (user.role === 'mp_lt') user.role = 'oilman';
       if (user.role === 'mp_wt') user.role = 'washingman';
+      const rawRoleLow = String(user.role || '').toLowerCase().trim();
+      if (['gl', 'group_leader', 'group leader'].includes(rawRoleLow)) user.role = 'gl';
 
       if (user.jabatan) {
         const jLower = String(user.jabatan).toLowerCase();
@@ -1515,6 +1523,10 @@ async function handleLoginSubmit(event) {
           user.role = 'track';
         } else if (jLower.includes('cmc')) {
           user.role = 'cmc';
+        } else if (String(user.role || '').toLowerCase() !== 'admin' && !jLower.includes('admin') && jLower.includes('planner')) {
+          user.role = 'planner';
+        } else if (String(user.role || '').toLowerCase() !== 'admin' && (jLower.includes('group leader') || /\bgl\b/.test(jLower))) {
+          user.role = 'gl';
         }
       }
 
@@ -1522,6 +1534,10 @@ async function handleLoginSubmit(event) {
         user.jabatan = 'Washingman';
       } else if (user.role === 'oilman' && (!user.jabatan || user.jabatan === 'Staff Operasional')) {
         user.jabatan = 'Oilman';
+      } else if (user.role === 'gl' && (!user.jabatan || user.jabatan === 'Staff Operasional')) {
+        user.jabatan = 'Group Leader (GL)';
+      } else if (user.role === 'planner' && (!user.jabatan || user.jabatan === 'Staff Operasional')) {
+        user.jabatan = 'Planner';
       }
 
       if (typeof state !== 'undefined') state.currentUser = user;
@@ -1537,7 +1553,7 @@ async function handleLoginSubmit(event) {
         showToast(`Login berhasil! Selamat bertugas, ${user.nama}`, 'success');
       }
       const _loginRole = String(user.role || '').toLowerCase().trim();
-      const _isExecDashLogin = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_loginRole);
+      const _isExecDashLogin = ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(_loginRole);
       if (typeof ensureSupabaseClient === 'function' && ensureSupabaseClient(false)) {
         window._initialBootJobsPending = true;
         if (_isExecDashLogin) window._initialBootHistoryPending = true;
@@ -1613,40 +1629,42 @@ function renderAppForUser(user) {
   const userRole = String(user.role || '').toLowerCase();
   const isBaseControl = ['basecontrol', 'base_control', 'bsc'].includes(userRole);
   const isTrack = ['track', 'tim_track'].includes(userRole);
+  const isGl = ['gl', 'group_leader'].includes(userRole);
   const isCmc = (userRole === 'cmc');
-  const isAdmin = (userRole === 'admin');
+  const isStrictAdmin = (userRole === 'admin');
+  const isAdmin = (userRole === 'admin' || userRole === 'planner');
 
-  // Tombol export jadwal & log umum (LT, WT, JobReq): Admin & Base Control
-  const canExportGeneralExcel = (isAdmin || isBaseControl || isTrack || isCmc);
+  // Tombol export jadwal & log umum (LT, WT, JobReq): Admin, Base Control, Track, CMC, GL
+  const canExportGeneralExcel = (isAdmin || isBaseControl || isTrack || isCmc || isGl);
   document.querySelectorAll('.btn-export-excel:not(.btn-export-riwayat):not(.btn-export-pica)').forEach(el => {
     if (canExportGeneralExcel) el.classList.remove('hidden');
     else el.classList.add('hidden');
   });
 
-  // Tombol export Riwayat Selesai: Admin, Base Control, dan Tim Track
-  const canExportRiwayat = (isAdmin || isBaseControl || isTrack || isCmc);
+  // Tombol export Riwayat Selesai
+  const canExportRiwayat = (isAdmin || isBaseControl || isTrack || isCmc || isGl);
   document.querySelectorAll('.btn-export-riwayat').forEach(el => {
     if (canExportRiwayat) el.classList.remove('hidden');
     else el.classList.add('hidden');
   });
 
-  // Tombol export Log PICA Kendala: Admin, Base Control, dan Tim Track (Sesuai Permintaan)
-  const canExportPica = (isAdmin || isBaseControl || isTrack || isCmc);
+  // Tombol export Log PICA Kendala
+  const canExportPica = (isAdmin || isBaseControl || isTrack || isCmc || isGl);
   document.querySelectorAll('.btn-export-pica').forEach(el => {
     if (canExportPica) el.classList.remove('hidden');
     else el.classList.add('hidden');
   });
 
-  // Tombol export Clean Air Cleaner: Admin, Tim Track, dan Base Control
-  const canExportAirCleaner = (isAdmin || isBaseControl || isTrack || isCmc);
+  // Tombol export Clean Air Cleaner
+  const canExportAirCleaner = (isAdmin || isBaseControl || isTrack || isCmc || isGl);
   const btnDownloadAc = document.getElementById('btn-download-aircleaner');
   if (btnDownloadAc) {
     if (canExportAirCleaner) btnDownloadAc.classList.remove('hidden');
     else btnDownloadAc.classList.add('hidden');
   }
 
-  // KONTROL AKSES FITUR EDIT / HAPUS MASAL (SCHEDULE & RIWAYAT): HANYA ADA DI AKSES ADMIN
-  const isAdminRole = (user.role === 'admin');
+  // KONTROL AKSES FITUR EDIT / HAPUS MASAL (SCHEDULE & RIWAYAT): ADMIN & PLANNER
+  const isAdminRole = (userRole === 'admin' || userRole === 'planner');
 
   // KONTROL AKSES TOMBOL RESET SIKLUS AIR CLEANER: HANYA ADA DI AKSES ADMIN (Hilangkan untuk BSC, OM, WM, USER)
   const btnResetAc = document.getElementById('btn-reset-aircleaner');
@@ -1727,6 +1745,8 @@ function renderAppForUser(user) {
 
   const roleLabels = {
     admin: 'Administrasi',
+    planner: 'Planner',
+    gl: 'GL (Group Leader)',
     basecontrol: 'Base Control',
     cmc: 'CMC',
     track: 'Track',
@@ -1760,12 +1780,20 @@ function renderAppForUser(user) {
   // Specific Nav Buttons
   const btnNavLt = document.getElementById('nav-btn-lt');
   const btnNavWt = document.getElementById('nav-btn-wt');
+  const btnNavInspeksi = document.getElementById('nav-btn-inspeksi');
   const btnNavJobReq = document.getElementById('nav-btn-admin-jobreq');
   const textNavJobReq = document.getElementById('nav-text-admin-jobreq');
   const btnNavOrder = document.getElementById('nav-group-order');
   const textNavOrder = document.getElementById('nav-text-order');
   const btnNavComp = document.getElementById('nav-btn-admin-completed');
+  const btnNavRiwayatInspeksi = document.getElementById('nav-btn-riwayat-inspeksi');
   const btnNavAir = document.getElementById('nav-btn-admin-aircleaner');
+  const btnNavWashMon = document.getElementById('nav-btn-admin-wash-checklist-monitor');
+  const btnNavPicaInspeksi = document.getElementById('nav-btn-pica-inspeksi');
+  const secKendalaLabel = document.getElementById('sidebar-sec-kendala-label');
+  const btnNavAdminKontak = document.getElementById('nav-btn-admin-kontak');
+  const btnNavAdminFlow = document.getElementById('nav-btn-admin-flowmeter');
+  const btnNavAdminWashLink = document.getElementById('nav-btn-admin-wash-checklist');
   const navMpAir = document.getElementById('nav-btn-mp-aircleaner');
   const moreMpAir = document.getElementById('more-mp-aircleaner');
   const btnDashJumpJadwal = document.getElementById('btn-dash-jump-jadwal');
@@ -1795,6 +1823,8 @@ function renderAppForUser(user) {
   const btnInputLt = document.getElementById('btn-input-request-lt');
   const btnInputWt = document.getElementById('btn-input-request-wt');
 
+  if (typeof window.syncInspeksiRoleUI === 'function') window.syncInspeksiRoleUI();
+
   // Kartu Penyelesaian Job di Mobile More (Khusus Admin)
   ['more-page-penyelesaian-job', 'more-modal-penyelesaian-job'].forEach(elId => {
     const el = document.getElementById(elId);
@@ -1808,14 +1838,15 @@ function renderAppForUser(user) {
     }
   });
 
-  if (user.role === 'admin') {
-    // Mode Admin
+  if (user.role === 'admin' || user.role === 'planner') {
+    // Mode Admin & Planner (Planner identik Admin kecuali tidak bisa membuka/mengubah Data Master)
     if (secHome) secHome.classList.remove('hidden');
     if (secPekerjaan) secPekerjaan.classList.remove('hidden');
     if (navGroupAdmin) navGroupAdmin.classList.remove('hidden');
     if (navGroupMp) navGroupMp.classList.add('hidden');
     if (btnNavLt) btnNavLt.classList.remove('hidden');
     if (btnNavWt) btnNavWt.classList.remove('hidden');
+    if (btnNavInspeksi) btnNavInspeksi.classList.remove('hidden');
     if (btnNavJobReq) btnNavJobReq.classList.add('hidden'); // Job Request dihilangkan di semua akses
     if (btnNavOrder) btnNavOrder.classList.remove('hidden');
     if (textNavOrder) textNavOrder.textContent = 'Penyelesaian Job';
@@ -1824,14 +1855,21 @@ function renderAppForUser(user) {
     if (navGroupAdminMon) navGroupAdminMon.classList.remove('hidden');
     if (navGroupMpMon) navGroupMpMon.classList.add('hidden');
     if (btnNavComp) btnNavComp.classList.remove('hidden');
+    if (btnNavRiwayatInspeksi) btnNavRiwayatInspeksi.classList.remove('hidden');
     if (btnNavAir) btnNavAir.classList.remove('hidden');
+    if (btnNavWashMon) btnNavWashMon.classList.remove('hidden');
     if (navMpAir) navMpAir.classList.add('hidden');
 
     if (secLainnya) secLainnya.classList.remove('hidden');
     if (navGroupAdminLain) navGroupAdminLain.classList.remove('hidden');
     if (navGroupMpLain) navGroupMpLain.classList.add('hidden');
+    if (btnNavAdminKontak) btnNavAdminKontak.classList.remove('hidden');
+    if (btnNavAdminFlow) btnNavAdminFlow.classList.remove('hidden');
+    if (btnNavAdminWashLink) btnNavAdminWashLink.classList.remove('hidden');
     if (secKendala) secKendala.classList.remove('hidden');
-    if (secMaster) secMaster.classList.remove('hidden');
+    if (secKendalaLabel) secKendalaLabel.textContent = 'TEMUAN';
+    if (btnNavPicaInspeksi) btnNavPicaInspeksi.classList.remove('hidden');
+    if (secMaster) secMaster.classList.toggle('hidden', !isStrictAdmin);
     if (secAkun) secAkun.classList.remove('hidden');
 
     if (ltSearchContainer) ltSearchContainer.classList.remove('hidden');
@@ -1884,6 +1922,77 @@ function renderAppForUser(user) {
     syncAllDateFiltersToToday();
     navigateTab('dashboard');
 
+  } else if (user.role === 'gl') {
+    // Mode GL (Group Leader):
+    if (secHome) secHome.classList.remove('hidden');
+    if (secPekerjaan) secPekerjaan.classList.remove('hidden');
+    if (navGroupAdmin) navGroupAdmin.classList.remove('hidden');
+    if (navGroupMp) navGroupMp.classList.add('hidden');
+    if (btnNavLt) btnNavLt.classList.remove('hidden');
+    if (btnNavWt) btnNavWt.classList.remove('hidden');
+    if (btnNavInspeksi) btnNavInspeksi.classList.remove('hidden');
+    if (btnNavJobReq) btnNavJobReq.classList.add('hidden');
+    if (btnNavOrder) btnNavOrder.classList.add('hidden');
+
+    if (secMonitoring) secMonitoring.classList.remove('hidden');
+    if (navGroupAdminMon) navGroupAdminMon.classList.remove('hidden');
+    if (navGroupMpMon) navGroupMpMon.classList.add('hidden');
+    if (btnNavComp) btnNavComp.classList.remove('hidden');
+    if (btnNavRiwayatInspeksi) btnNavRiwayatInspeksi.classList.remove('hidden');
+    if (btnNavAir) btnNavAir.classList.remove('hidden');
+    if (btnNavWashMon) btnNavWashMon.classList.add('hidden');
+    if (navMpAir) navMpAir.classList.add('hidden');
+
+    if (secKendala) secKendala.classList.remove('hidden');
+    if (secKendalaLabel) secKendalaLabel.textContent = 'TEMUAN';
+    if (btnNavPicaInspeksi) btnNavPicaInspeksi.classList.remove('hidden');
+
+    if (secLainnya) secLainnya.classList.remove('hidden');
+    if (navGroupAdminLain) navGroupAdminLain.classList.remove('hidden');
+    if (navGroupMpLain) navGroupMpLain.classList.add('hidden');
+    if (btnNavAdminKontak) btnNavAdminKontak.classList.remove('hidden');
+    if (btnNavAdminFlow) btnNavAdminFlow.classList.add('hidden');
+    if (btnNavAdminWashLink) btnNavAdminWashLink.classList.add('hidden');
+
+    if (secMaster) secMaster.classList.add('hidden');
+    if (secAkun) secAkun.classList.remove('hidden');
+
+    if (ltSearchContainer) ltSearchContainer.classList.remove('hidden');
+    if (wtSearchContainer) wtSearchContainer.classList.remove('hidden');
+    if (btnInputLt) btnInputLt.classList.add('hidden');
+    if (btnInputWt) btnInputWt.classList.add('hidden');
+    if (btnDashJumpJadwal) btnDashJumpJadwal.classList.remove('hidden');
+
+    if (adminDash) adminDash.classList.remove('hidden');
+    if (mpDash) mpDash.classList.add('hidden');
+    if (secKpiSchedulePica) secKpiSchedulePica.classList.remove('hidden');
+
+    const colArmadaGl = document.getElementById('dash-col-armada-job');
+    const colMonitoringGl = document.getElementById('dash-col-monitoring-ketercapaian');
+    if (colArmadaGl) colArmadaGl.classList.remove('hidden');
+    if (colMonitoringGl) {
+      colMonitoringGl.classList.remove('lg:col-span-3');
+      colMonitoringGl.classList.add('lg:col-span-2');
+    }
+
+    if (mobDashboard) { mobDashboard.classList.remove('hidden'); mobDashboard.style.order = '1'; }
+    if (mobLt) { mobLt.classList.remove('hidden'); mobLt.style.order = '2'; }
+    if (mobWt) { mobWt.classList.remove('hidden'); mobWt.style.order = '3'; }
+    if (mobMpComp) { mobMpComp.classList.remove('hidden'); mobMpComp.style.order = '4'; }
+    if (mobAdminMore) { mobAdminMore.classList.remove('hidden'); mobAdminMore.style.order = '5'; }
+    const mobCompLblGl = document.getElementById('mob-nav-comp-label');
+    if (mobCompLblGl) mobCompLblGl.textContent = 'Riwayat';
+    if (mobJobReq) mobJobReq.classList.add('hidden');
+    if (mobAirCleaner) mobAirCleaner.classList.add('hidden');
+    if (mobOrder) mobOrder.classList.add('hidden');
+    if (mobProfile) mobProfile.classList.add('hidden');
+    if (mobMpSched) mobMpSched.classList.add('hidden');
+    if (mobMpUnsched) mobMpUnsched.classList.add('hidden');
+    if (mobMpMore) mobMpMore.classList.add('hidden');
+
+    syncAllDateFiltersToToday();
+    navigateTab('dashboard');
+
   } else if (user.role === 'cmc') {
     // Mode CMC (View Only):
     // HANYA: Lubetruck, Water Truck, Riwayat Selesai, dan Profil Pengguna
@@ -1894,6 +2003,7 @@ function renderAppForUser(user) {
     if (navGroupMp) navGroupMp.classList.add('hidden');
     if (btnNavLt) btnNavLt.classList.remove('hidden');
     if (btnNavWt) btnNavWt.classList.remove('hidden');
+    if (btnNavInspeksi) btnNavInspeksi.classList.add('hidden');
     if (btnNavJobReq) btnNavJobReq.classList.add('hidden');
     if (btnNavOrder) btnNavOrder.classList.add('hidden');
 
@@ -1901,11 +2011,14 @@ function renderAppForUser(user) {
     if (navGroupAdminMon) navGroupAdminMon.classList.remove('hidden');
     if (navGroupMpMon) navGroupMpMon.classList.add('hidden');
     if (btnNavComp) btnNavComp.classList.remove('hidden');
+    if (btnNavRiwayatInspeksi) btnNavRiwayatInspeksi.classList.add('hidden');
     if (btnNavAir) btnNavAir.classList.add('hidden');
+    if (btnNavWashMon) btnNavWashMon.classList.add('hidden');
     if (navMpAir) navMpAir.classList.add('hidden');
 
     if (secLainnya) secLainnya.classList.add('hidden');
     if (secKendala) secKendala.classList.add('hidden');
+    if (btnNavPicaInspeksi) btnNavPicaInspeksi.classList.add('hidden');
     if (secMaster) secMaster.classList.add('hidden');
     if (secAkun) secAkun.classList.remove('hidden');
 
@@ -1968,6 +2081,7 @@ function renderAppForUser(user) {
     if (navGroupMp) navGroupMp.classList.add('hidden');
     if (btnNavLt) btnNavLt.classList.remove('hidden');
     if (btnNavWt) btnNavWt.classList.remove('hidden');
+    if (btnNavInspeksi) btnNavInspeksi.classList.add('hidden');
     if (btnNavJobReq) btnNavJobReq.classList.add('hidden'); // HAPUS Job Request
     if (btnNavOrder) btnNavOrder.classList.add('hidden');   // HAPUS Form Order
 
@@ -1975,11 +2089,18 @@ function renderAppForUser(user) {
     if (navGroupAdminMon) navGroupAdminMon.classList.remove('hidden');
     if (navGroupMpMon) navGroupMpMon.classList.add('hidden');
     if (btnNavComp) btnNavComp.classList.remove('hidden');
+    if (btnNavRiwayatInspeksi) btnNavRiwayatInspeksi.classList.add('hidden');
     if (btnNavAir) btnNavAir.classList.remove('hidden');
+    if (btnNavWashMon) btnNavWashMon.classList.remove('hidden');
     if (navMpAir) navMpAir.classList.add('hidden');
 
     if (secLainnya) secLainnya.classList.add('hidden');
     if (secKendala) secKendala.classList.remove('hidden');
+    if (secKendalaLabel) secKendalaLabel.textContent = (user.role === 'track') ? 'TEMUAN' : 'KENDALA';
+    if (btnNavPicaInspeksi) {
+      if (user.role === 'track') btnNavPicaInspeksi.classList.remove('hidden');
+      else btnNavPicaInspeksi.classList.add('hidden');
+    }
     if (secMaster) secMaster.classList.add('hidden');
     if (secAkun) secAkun.classList.remove('hidden');
 
@@ -2050,12 +2171,15 @@ function renderAppForUser(user) {
     if (navGroupMp) navGroupMp.classList.add('hidden');
     if (btnNavLt) btnNavLt.classList.add('hidden');
     if (btnNavWt) btnNavWt.classList.add('hidden');
+    if (btnNavInspeksi) btnNavInspeksi.classList.add('hidden');
     if (btnNavJobReq) btnNavJobReq.classList.add('hidden');
     if (btnNavOrder) btnNavOrder.classList.add('hidden');
 
     if (secMonitoring) secMonitoring.classList.add('hidden');
+    if (btnNavRiwayatInspeksi) btnNavRiwayatInspeksi.classList.add('hidden');
     if (secLainnya) secLainnya.classList.add('hidden');
     if (secKendala) secKendala.classList.add('hidden');
+    if (btnNavPicaInspeksi) btnNavPicaInspeksi.classList.add('hidden');
     if (secMaster) secMaster.classList.add('hidden');
     if (secAkun) secAkun.classList.remove('hidden');
 
@@ -2099,6 +2223,9 @@ function renderAppForUser(user) {
     if (navGroupAdminLain) navGroupAdminLain.classList.add('hidden');
     if (navGroupMpLain) navGroupMpLain.classList.remove('hidden');
     if (secKendala) secKendala.classList.add('hidden');
+    if (btnNavInspeksi) btnNavInspeksi.classList.add('hidden');
+    if (btnNavRiwayatInspeksi) btnNavRiwayatInspeksi.classList.add('hidden');
+    if (btnNavPicaInspeksi) btnNavPicaInspeksi.classList.add('hidden');
     if (secMaster) secMaster.classList.add('hidden');
     if (secAkun) secAkun.classList.remove('hidden');
 
@@ -2496,7 +2623,7 @@ function renderAdminJobRequests() {
   const container = document.getElementById('admin-jobreq-table-container');
   if (!container) return;
 
-  const isAdmin = (state.currentUser?.role === 'admin');
+  const isAdmin = (typeof isAdminOrPlanner === 'function') ? isAdminOrPlanner(state.currentUser?.role) : (state.currentUser?.role === 'admin' || state.currentUser?.role === 'planner');
   const userRole = state.currentUser?.role;
   const isBc = (userRole === 'basecontrol');
   const isUser = (userRole === 'user');
@@ -2817,6 +2944,8 @@ function openProfileIdentityModal() {
 
   const roleLabels = {
     admin: 'Administrasi',
+    planner: 'Planner',
+    gl: 'GL (Group Leader)',
     basecontrol: 'Base Control',
     cmc: 'CMC',
     track: 'Track',
@@ -3561,12 +3690,15 @@ function updateSidebarActiveMenu(tabKey) {
     'dashboard': 'nav-btn-dashboard',
     'lt-schedule': 'nav-btn-lt',
     'wt-schedule': 'nav-btn-wt',
+    'inspeksi': 'nav-btn-inspeksi',
     'job-requests': 'nav-btn-admin-jobreq',
     'orders': 'nav-group-order',
     'completed': 'nav-btn-admin-completed',
+    'riwayat-inspeksi': 'nav-btn-riwayat-inspeksi',
     'air-cleaner-monitor': 'nav-btn-admin-aircleaner',
     'wash-checklist-monitor': (isMp ? 'nav-btn-mp-wash-checklist-monitor' : 'nav-btn-admin-wash-checklist-monitor'),
     'mp-kontak-pro': 'nav-btn-admin-kontak',
+    'pica-inspeksi': 'nav-btn-pica-inspeksi',
     'pica': 'nav-group-pica',
     'master-data': 'nav-group-master',
     'profile': 'nav-btn-profile'
@@ -3689,7 +3821,7 @@ function hasTabDomContent(tabKey) {
     if (window._dashboardRenderedInZeroLoading || window._mpDashboardRenderedInZeroLoading) return false;
     const isExecDash = (typeof isExecutiveDashboardRole === 'function')
       ? isExecutiveDashboardRole(state.currentUser?.role)
-      : ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(String(state.currentUser?.role || '').toLowerCase());
+      : ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(String(state.currentUser?.role || '').toLowerCase());
     return isExecDash ? checkNonEmpty('dash-kpi-perf-tbody') : Boolean(window._tabLastRenderedVersion['dashboard']);
   }
   if (tabKey === 'lt-schedule') return checkNonEmpty('lt-schedule-table-container');
@@ -3873,11 +4005,26 @@ function navigateTab(tabKey) {
   if (tabKey === 'job-requests' || tabKey === 'lt-unschedule' || tabKey === 'wt-unschedule') {
     tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
   }
-  if (tabKey === 'orders' && state.currentUser?.role !== 'admin') {
+  if (tabKey === 'orders' && !isAdminOrPlanner(state.currentUser?.role)) {
+    tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
+  }
+  if (tabKey === 'master-data' && String(state.currentUser?.role || '').toLowerCase() !== 'admin') {
+    if (typeof showToast === 'function') showToast('Akses Data Master hanya tersedia untuk Administrator.', 'warning');
+    tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
+  }
+  if (['inspeksi', 'riwayat-inspeksi'].includes(tabKey) && !isAdminOrPlanner(state.currentUser?.role) && state.currentUser?.role !== 'gl') {
+    tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
+  }
+  if (tabKey === 'pica-inspeksi' && !isAdminOrPlanner(state.currentUser?.role) && state.currentUser?.role !== 'gl' && state.currentUser?.role !== 'track') {
     tabKey = (state.currentUser?.role === 'user') ? 'profile' : (state.currentUser?.role === 'cmc' ? 'lt-schedule' : 'dashboard');
   }
 
-  if (state.currentUser?.role === 'user') {
+  if (state.currentUser?.role === 'gl') {
+    const glAllowedTabs = ['dashboard', 'lt-schedule', 'wt-schedule', 'inspeksi', 'completed', 'riwayat-inspeksi', 'air-cleaner-monitor', 'pica-inspeksi', 'pica', 'mp-kontak-pro', 'profile', 'more'];
+    if (!glAllowedTabs.includes(tabKey)) {
+      tabKey = 'dashboard';
+    }
+  } else if (state.currentUser?.role === 'user') {
     if (tabKey !== 'completed' && tabKey !== 'profile') {
       tabKey = 'profile';
     }
@@ -3945,7 +4092,7 @@ function navigateTab(tabKey) {
   updateMobileNav(tabKey);
 
   // Evaluasi apakah tab perlu dirender ulang atau bisa langsung tampil instan (0ms DOM retention)
-  const alwaysLightRefreshTabs = ['orders', 'profile', 'more', 'master-data'];
+  const alwaysLightRefreshTabs = ['orders', 'profile', 'more', 'master-data', 'inspeksi', 'riwayat-inspeksi', 'pica-inspeksi'];
   const hasExistingDom = hasTabDomContent(tabKey);
   const needsRender = alwaysLightRefreshTabs.includes(tabKey) || !hasExistingDom || isTabRenderDirty(tabKey);
 
@@ -3964,6 +4111,8 @@ function navigateTab(tabKey) {
   if (roleBadgeText && state.currentUser) {
     const roleLabels = {
       admin: 'Administrasi',
+      planner: 'Planner',
+      gl: 'GL (Group Leader)',
       basecontrol: 'Base Control',
       cmc: 'CMC',
       track: 'Track',
@@ -4143,7 +4292,7 @@ function navigateTab(tabKey) {
     if (tabKey === 'dashboard') {
       const isExecDash = (typeof isExecutiveDashboardRole === 'function')
         ? isExecutiveDashboardRole(state.currentUser?.role)
-        : ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(String(state.currentUser?.role || '').toLowerCase());
+        : ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(String(state.currentUser?.role || '').toLowerCase());
       if (isExecDash) {
         refreshDashboardData();
       } else {
@@ -4199,6 +4348,8 @@ function navigateTab(tabKey) {
     } else if (tabKey === 'orders') {
       if (typeof populateOrderUnitsDatalist === 'function') populateOrderUnitsDatalist();
       if (typeof initOrderSubtabView === 'function') initOrderSubtabView();
+    } else if (['inspeksi', 'riwayat-inspeksi', 'pica-inspeksi'].includes(tabKey)) {
+      if (typeof window.onNavigateInspeksiTab === 'function') window.onNavigateInspeksiTab(tabKey);
     }
     const isStillZeroLoading = (tabKey === 'dashboard') && (window._dashboardRenderedInZeroLoading || window._mpDashboardRenderedInZeroLoading);
     if (!isStillZeroLoading) {
@@ -4237,7 +4388,7 @@ function updateMobileNav(tabKey) {
     targetBtnId = 'mob-nav-dashboard';
     activeColorClass = 'text-slate-900';
   } else if (tabKey === 'lt-schedule') {
-    if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track' || state.currentUser?.role === 'cmc') {
+    if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track' || state.currentUser?.role === 'cmc') {
       targetBtnId = 'mob-nav-lt';
       activeColorClass = 'text-[#78350f]';
     } else {
@@ -4245,7 +4396,7 @@ function updateMobileNav(tabKey) {
       activeColorClass = 'text-emerald-700';
     }
   } else if (tabKey === 'wt-schedule') {
-    if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track' || state.currentUser?.role === 'cmc') {
+    if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track' || state.currentUser?.role === 'cmc') {
       targetBtnId = 'mob-nav-wt';
       activeColorClass = 'text-blue-600';
     } else {
@@ -4253,7 +4404,7 @@ function updateMobileNav(tabKey) {
       activeColorClass = 'text-emerald-700';
     }
   } else if (tabKey === 'job-requests') {
-    if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track') {
+    if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-amber-600';
     } else {
@@ -4271,15 +4422,15 @@ function updateMobileNav(tabKey) {
     if (isTrackOrBc) {
       targetBtnId = 'mob-nav-aircleaner';
       activeColorClass = 'text-teal-600';
-    } else if (state.currentUser?.role === 'admin') {
+    } else if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-purple-600';
     } else {
       targetBtnId = 'mob-nav-mp-more';
       activeColorClass = 'text-emerald-700';
     }
-  } else if (tabKey === 'mp-kontak-pro' || tabKey === 'more') {
-    if (state.currentUser?.role === 'admin' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'base_control' || state.currentUser?.role === 'track') {
+  } else if (tabKey === 'mp-kontak-pro' || tabKey === 'more' || tabKey === 'inspeksi' || tabKey === 'riwayat-inspeksi' || tabKey === 'pica-inspeksi') {
+    if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'base_control' || state.currentUser?.role === 'track') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-slate-900';
     } else {
@@ -4295,7 +4446,7 @@ function updateMobileNav(tabKey) {
     } else if (tabKey === 'profile') {
       targetBtnId = (curRole === 'cmc' || curRole === 'user') ? 'mob-nav-profile' : (isMpUser ? 'mob-nav-mp-more' : 'mob-nav-admin-more');
       activeColorClass = (curRole === 'cmc' || curRole === 'user') ? 'text-blue-600' : 'text-slate-900';
-    } else if (curRole === 'admin') {
+    } else if (isAdminOrPlanner(curRole) || curRole === 'gl') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-purple-600';
     } else {
@@ -4339,17 +4490,24 @@ function toggleMobileMoreMenu(show = true) {
   const modal = document.getElementById('modal-mobile-more');
   if (!modal) return;
   if (show) {
+    const isGl = (state.currentUser?.role === 'gl' || state.currentUser?.role === 'group_leader');
     const isMp = (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'oilman' || state.currentUser?.role === 'washingman');
     const isOilman = (state.currentUser?.role === 'mp_lt' || state.currentUser?.role === 'oilman');
 
     const adminContainer = document.getElementById('more-modal-admin');
+    const glContainer = document.getElementById('more-modal-gl');
     const mpContainer = document.getElementById('more-modal-mp');
     const mpFlowMeterLink = document.getElementById('more-mp-flowmeter');
     const mpWashChecklist = document.getElementById('more-mp-wash-checklist');
     const isWashingman = (state.currentUser?.role === 'mp_wt' || state.currentUser?.role === 'washingman' || state.currentUser?.nrp === 'wm');
 
-    if (isMp) {
+    if (isGl) {
       if (adminContainer) adminContainer.classList.add('hidden');
+      if (glContainer) glContainer.classList.remove('hidden');
+      if (mpContainer) mpContainer.classList.add('hidden');
+    } else if (isMp) {
+      if (adminContainer) adminContainer.classList.add('hidden');
+      if (glContainer) glContainer.classList.add('hidden');
       if (mpContainer) mpContainer.classList.remove('hidden');
 
       // Flow meter HANYA ADA di MP Oilman, MP Washingman TIDAK ADA:
@@ -4365,9 +4523,25 @@ function toggleMobileMoreMenu(show = true) {
         else mpWashChecklist.classList.add('hidden');
       }
     } else {
-      // Admin
+      // Admin / Planner / Track / BC
       if (adminContainer) adminContainer.classList.remove('hidden');
+      if (glContainer) glContainer.classList.add('hidden');
       if (mpContainer) mpContainer.classList.add('hidden');
+      const modalMasterBtn = document.getElementById('more-modal-admin-master');
+      if (modalMasterBtn) {
+        if (state.currentUser?.role === 'admin') modalMasterBtn.classList.remove('hidden');
+        else modalMasterBtn.classList.add('hidden');
+      }
+      const modalPicaInspBtn = document.getElementById('more-modal-admin-pica-inspeksi');
+      if (modalPicaInspBtn) {
+        const showPicaInsp = isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'track';
+        modalPicaInspBtn.classList.toggle('hidden', !showPicaInsp);
+      }
+      const modalInspBtn = document.getElementById('more-modal-admin-inspeksi');
+      const modalRiwInspBtn = document.getElementById('more-modal-admin-riwayat-inspeksi');
+      const showInspBtns = isAdminOrPlanner(state.currentUser?.role);
+      if (modalInspBtn) modalInspBtn.classList.toggle('hidden', !showInspBtns);
+      if (modalRiwInspBtn) modalRiwInspBtn.classList.toggle('hidden', !showInspBtns);
     }
 
     modal.classList.remove('hidden');

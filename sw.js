@@ -1,4 +1,4 @@
-const CACHE_NAME = 'se-mine-ops-v220';
+const CACHE_NAME = 'se-mine-ops-v231';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -15,7 +15,8 @@ const ASSETS_TO_CACHE = [
   './js/08-supabase-realtime-sync.js',
   './js/09-orders-accounts-bulk.js',
   './js/10-export-excel-boot.js',
-  './js/11-wash-checklist.js'
+  './js/11-wash-checklist.js',
+  './js/12-inspeksi.js'
 ];
 
 self.addEventListener('install', (event) => {

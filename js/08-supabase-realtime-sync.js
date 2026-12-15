@@ -13,7 +13,7 @@ function debouncedRefreshUI() {
       try {
         const isExecDash = (typeof isExecutiveDashboardRole === 'function')
           ? isExecutiveDashboardRole(state.currentUser?.role)
-          : ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(String(state.currentUser?.role || '').toLowerCase());
+          : ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(String(state.currentUser?.role || '').toLowerCase());
         if (isExecDash) {
           refreshDashboardData();
         } else {
@@ -2817,7 +2817,7 @@ function setupSupabaseRealtimeListener() {
   const _rtUserRole = String(state.currentUser?.role || '').toLowerCase().trim();
   const _rtIsLtOnly = (_rtUserRole === 'mp_lt' || _rtUserRole === 'oilman');
   const _rtIsWtOnly = (_rtUserRole === 'mp_wt' || _rtUserRole === 'washingman');
-  const _rtIsMgmtOrTrack = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'planner'].includes(_rtUserRole);
+  const _rtIsMgmtOrTrack = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'planner', 'gl', 'group_leader'].includes(_rtUserRole);
 
   if (!_rtIsWtOnly) {
     realtimeChannel
@@ -2840,7 +2840,24 @@ function setupSupabaseRealtimeListener() {
   window._rtSubscribedWashChecklist = Boolean(_rtIsMgmtOrTrack);
   if (_rtIsMgmtOrTrack) {
     realtimeChannel
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'washing_checklists' }, (payload) => handleRealtimeWashingChecklistChange(payload));
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'washing_checklists' }, (payload) => handleRealtimeWashingChecklistChange(payload))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inspeksi_schedules' }, (payload) => {
+        if (typeof window.handleInspeksiRealtimeEvent === 'function') window.handleInspeksiRealtimeEvent('inspeksi_schedules', payload);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inspeksi_history' }, (payload) => {
+        if (typeof window.handleInspeksiRealtimeEvent === 'function') window.handleInspeksiRealtimeEvent('inspeksi_history', payload);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inspeksi_pica' }, (payload) => {
+        if (typeof window.handleInspeksiRealtimeEvent === 'function') window.handleInspeksiRealtimeEvent('inspeksi_pica', payload);
+      })
+      .on('broadcast', { event: 'INSPEKSI_SYNC' }, ({ payload }) => {
+        if (payload?.sender && payload.sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return;
+        if (typeof window.loadInspeksiDataFromSupabase === 'function') {
+          window.loadInspeksiDataFromSupabase(true).then(() => {
+            if (typeof window.renderInspeksiTabByKey === 'function') window.renderInspeksiTabByKey(state.activeTab);
+          });
+        }
+      });
   }
 
   realtimeChannel
@@ -3452,7 +3469,7 @@ async function initSupabase(forceReinit = false) {
   // Set flag sinkronisasi awal secara sinkron SEBELUM await agar refreshDashboardData() menampilkan 0/loading sampai data lengkap
   window._initialBootJobsPending = true;
   const _bootUserRole = String(state.currentUser?.role || 'user').toLowerCase().trim();
-  const _isBootExecDashRole = ['admin', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track'].includes(_bootUserRole);
+  const _isBootExecDashRole = ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(_bootUserRole);
   if (_isBootExecDashRole) {
     window._initialBootHistoryPending = true;
   }
