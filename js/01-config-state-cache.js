@@ -166,6 +166,17 @@ function initSearchClearButtons(rootScope = null) {
       // Abaikan input dropdown searchable modal ACH karena sudah memiliki tombol clear tersendiri
       if (input.id && (input.id.startsWith('search-ach-') || input.id.startsWith('ach-'))) return;
 
+      // Proteksi anti-autofill Password Manager (cegah browser mengisi username/password ke kolom cari)
+      input.setAttribute('autocomplete', 'off');
+      input.setAttribute('autocorrect', 'off');
+      input.setAttribute('autocapitalize', 'off');
+      input.setAttribute('spellcheck', 'false');
+      input.setAttribute('data-lpignore', 'true');
+      input.setAttribute('data-form-type', 'other');
+      if (!input.getAttribute('name')) {
+        input.setAttribute('name', `search_${input.id || 'query'}`);
+      }
+
       // Pastikan padding kanan cukup agar teks tidak tertumpuk dengan icon silang
       if (!input.classList.contains('pr-8') && !input.classList.contains('pr-9') && !input.classList.contains('pr-10') && !input.classList.contains('pr-12')) {
         input.classList.add('pr-8');
@@ -202,6 +213,11 @@ function initSearchClearButtons(rootScope = null) {
       }
 
       const updateVisibility = () => {
+        try {
+          if (input.matches && input.matches(':-webkit-autofill')) {
+            input.value = '';
+          }
+        } catch (_) { }
         const val = (input.value || '').trim();
         if (val.length > 0) {
           clearBtn.classList.remove('hidden');
@@ -209,6 +225,22 @@ function initSearchClearButtons(rootScope = null) {
           clearBtn.classList.add('hidden');
         }
       };
+
+      if (!input._autofillGuardAttached) {
+        input._autofillGuardAttached = true;
+        if (input.value === '') {
+          input.setAttribute('readonly', 'readonly');
+        }
+        const unlockReadonly = () => input.removeAttribute('readonly');
+        input.addEventListener('pointerdown', unlockReadonly);
+        input.addEventListener('touchstart', unlockReadonly, { passive: true });
+        input.addEventListener('focus', unlockReadonly);
+        input.addEventListener('blur', () => {
+          if (!(input.value || '').trim()) {
+            input.setAttribute('readonly', 'readonly');
+          }
+        });
+      }
 
       if (!input._clearBtnAttached) {
         input._clearBtnAttached = true;
@@ -1320,7 +1352,7 @@ const state = {
   inspeksiSchedules: [],
   inspeksiHistory: [],
   inspeksiPica: [],
-  inspeksiFilter: { viewMode: 'week', weekStart: '', date: '', cluster: 'all', gl: 'all', search: '' },
+  inspeksiFilter: { viewMode: 'day', weekStart: '', date: '', cluster: 'all', gl: 'all', search: '' },
   riwayatInspeksiFilter: { dateFrom: '', dateTo: '', cluster: 'all', status: 'all', search: '' },
   picaInspeksiFilter: { dateFrom: '', dateTo: '', cluster: 'all', status: 'all', search: '' },
   washChecklistSubtab: 'monitor',

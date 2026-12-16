@@ -98,6 +98,35 @@
       .replace(/'/g, '&#39;');
   }
 
+  function _clearIfBrowserAutofill(inputEl) {
+    if (!inputEl) return false;
+    try {
+      if (inputEl.matches && inputEl.matches(':-webkit-autofill')) {
+        inputEl.value = '';
+        const btn = inputEl.parentElement?.querySelector('.search-clear-btn');
+        if (btn) btn.classList.add('hidden');
+        return true;
+      }
+    } catch (_) { }
+    return false;
+  }
+
+  function _syncSearchInputWithState(inputEl, expectedVal) {
+    if (!inputEl) return;
+    const isAutofill = _clearIfBrowserAutofill(inputEl);
+    const exp = isAutofill ? '' : String(expectedVal || '');
+    if (String(inputEl.value || '') !== exp) {
+      inputEl.value = exp;
+    }
+    const btn = inputEl.parentElement?.querySelector('.search-clear-btn');
+    if (btn) {
+      btn.classList.toggle('hidden', !String(inputEl.value || '').trim());
+    }
+    if (!String(inputEl.value || '').trim() && document.activeElement !== inputEl) {
+      inputEl.setAttribute('readonly', 'readonly');
+    }
+  }
+
   function _todayStr() {
     if (typeof getEffectiveTodayString === 'function') return getEffectiveTodayString();
     const d = new Date();
@@ -176,8 +205,9 @@
     if (!Array.isArray(state.inspeksiHistory)) state.inspeksiHistory = [];
     if (!Array.isArray(state.inspeksiPica)) state.inspeksiPica = [];
     if (!state.inspeksiFilter) {
-      state.inspeksiFilter = { viewMode: 'week', weekStart: '', date: '', cluster: 'all', gl: 'all', search: '' };
+      state.inspeksiFilter = { viewMode: 'day', weekStart: '', date: '', cluster: 'all', gl: 'all', search: '' };
     }
+    if (!state.inspeksiFilter.viewMode) state.inspeksiFilter.viewMode = 'day';
     if (!state.riwayatInspeksiFilter) {
       const wk = _getWeekRange(_todayStr());
       state.riwayatInspeksiFilter = {
@@ -601,24 +631,135 @@
     if (c) c.innerHTML = '';
   };
 
-  function setInspeksiViewMode(mode) {
+  function _syncInspeksiViewModeButtons() {
     _ensureInspeksiState();
-    state.inspeksiFilter.viewMode = (mode === 'day') ? 'day' : 'week';
+    const vm = (state.inspeksiFilter.viewMode === 'week') ? 'week' : 'day';
     const bWeek = document.getElementById('btn-inspeksi-mode-week');
     const bDay = document.getElementById('btn-inspeksi-mode-day');
     if (bWeek && bDay) {
-      if (state.inspeksiFilter.viewMode === 'week') {
-        bWeek.className = 'px-3 py-1.5 rounded-lg font-bold text-xs bg-white text-emerald-700 shadow-2xs transition cursor-pointer';
-        bDay.className = 'px-3 py-1.5 rounded-lg font-bold text-xs text-slate-600 hover:text-slate-900 transition cursor-pointer';
-      } else {
-        bDay.className = 'px-3 py-1.5 rounded-lg font-bold text-xs bg-white text-emerald-700 shadow-2xs transition cursor-pointer';
-        bWeek.className = 'px-3 py-1.5 rounded-lg font-bold text-xs text-slate-600 hover:text-slate-900 transition cursor-pointer';
-      }
+      const activeCls = 'flex-1 md:flex-none px-3 py-1.5 rounded-lg font-bold text-xs bg-white text-emerald-700 shadow-2xs transition cursor-pointer';
+      const inactiveCls = 'flex-1 md:flex-none px-3 py-1.5 rounded-lg font-bold text-xs text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      bWeek.className = (vm === 'week') ? activeCls : inactiveCls;
+      bDay.className = (vm === 'day') ? activeCls : inactiveCls;
     }
+  }
+
+  function setInspeksiViewMode(mode) {
+    _ensureInspeksiState();
+    state.inspeksiFilter.viewMode = (mode === 'week') ? 'week' : 'day';
+    _syncInspeksiViewModeButtons();
     renderInspeksiScheduleTable();
     if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('inspeksi');
   }
   window.setInspeksiViewMode = setInspeksiViewMode;
+
+  function jumpToInspeksiPendingDate(dateStr) {
+    _ensureInspeksiState();
+    if (!dateStr) return;
+    state.inspeksiFilter.viewMode = 'day';
+    state.inspeksiFilter.date = dateStr;
+    const inp = document.getElementById('inspeksi-filter-date');
+    if (inp) inp.value = dateStr;
+    _syncInspeksiViewModeButtons();
+    renderInspeksiScheduleTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('inspeksi');
+  }
+  window.jumpToInspeksiPendingDate = jumpToInspeksiPendingDate;
+
+  function renderInspeksiPendingBanner() {
+    const container = document.getElementById('inspeksi-pending-banner-container');
+    if (!container) return;
+    _ensureInspeksiState();
+    const todayStr = _todayStr();
+    const minDateLimit = _addDays(todayStr, -7);
+    const clusterFilter = String(state.inspeksiFilter.cluster || 'all').toLowerCase();
+    const glFilter = String(state.inspeksiFilter.gl || 'all');
+
+    // Bangun index riwayat yang sudah selesai agar bebas ghost pendingan
+    const closedSchedIds = new Set();
+    const closedUnitWeekKeys = new Set();
+    (state.inspeksiHistory || []).forEach(h => {
+      if (!h) return;
+      const sf = String(h.status_final || '').toUpperCase().trim();
+      if (sf !== 'ACHIEVED' && sf !== 'NON_ACH') return;
+      if (h.schedule_id) closedSchedIds.add(String(h.schedule_id));
+      const no = String(h.no_lambung || '').trim().toUpperCase();
+      const ws = String(h.week_start || '').split('T')[0];
+      if (no && ws) closedUnitWeekKeys.add(`${no}|${ws}`);
+    });
+
+    const pendingDatesSet = new Set();
+    (state.inspeksiSchedules || []).forEach(s => {
+      if (!s) return;
+      const jDate = String(s.tanggal || '').split('T')[0];
+      if (!jDate || jDate >= todayStr || jDate < minDateLimit) return;
+
+      if (clusterFilter !== 'all' && _normCluster(s.cluster).toLowerCase() !== clusterFilter) return;
+      if (glFilter === 'MINE') {
+        const myName = String(state.currentUser?.nama || '').trim().toLowerCase();
+        if (myName && String(s.gl_name || '').trim().toLowerCase() !== myName) return;
+      } else if (glFilter !== 'all') {
+        if (String(s.gl_name || '').trim().toLowerCase() !== glFilter.trim().toLowerCase()) return;
+      }
+
+      const st = String(s.status || 'scheduled').toLowerCase().trim();
+      const isActioned = ['ach', 'achieved', 'done', 'non_ach', 'non-ach', 'cancel', 'cancelled'].includes(st)
+        || closedSchedIds.has(String(s.id || ''))
+        || closedUnitWeekKeys.has(`${String(s.no_lambung || '').trim().toUpperCase()}|${String(s.week_start || '').split('T')[0]}`);
+      const isPending = (st === '' || st === 'scheduled' || st === 'pending') && !isActioned;
+      if (isPending) pendingDatesSet.add(jDate);
+    });
+
+    const pendingDates = Array.from(pendingDatesSet).sort();
+    if (pendingDates.length === 0) {
+      container.innerHTML = '';
+      container.classList.add('hidden');
+      return;
+    }
+
+    const monthNamesIndo = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const pToday = todayStr.split('-');
+    const badgesList = pendingDates.map(dStr => {
+      const pD = dStr.split('-');
+      let displayNum = '';
+      if (pToday[0] === pD[0] && pToday[1] === pD[1]) {
+        displayNum = String(parseInt(pD[2], 10));
+      } else {
+        const mIdx = parseInt(pD[1], 10) - 1;
+        displayNum = `${parseInt(pD[2], 10)} ${monthNamesIndo[mIdx] || ''}`;
+      }
+      return `<button type="button" onclick="jumpToInspeksiPendingDate('${_esc(dStr)}')" class="inline-flex items-center justify-center px-2 py-0.5 min-w-[24px] h-6 rounded-md bg-amber-300 hover:bg-amber-400 active:scale-95 text-amber-950 font-bold text-xs shadow-2xs border border-amber-400 transition cursor-pointer" title="Lihat pendingan tanggal ${_esc(dStr)}">${_esc(displayNum)}</button>`;
+    });
+
+    let badgesSentenceHtml = '';
+    if (badgesList.length === 1) {
+      badgesSentenceHtml = badgesList[0];
+    } else if (badgesList.length === 2) {
+      badgesSentenceHtml = `${badgesList[0]} <span class="text-amber-900 font-semibold mx-0.5">dan</span> ${badgesList[1]}`;
+    } else {
+      badgesSentenceHtml = `${badgesList.slice(0, -1).join(', ')} <span class="text-amber-900 font-semibold mx-0.5">dan</span> ${badgesList[badgesList.length - 1]}`;
+    }
+
+    container.innerHTML = `
+      <div class="w-full bg-amber-50 border border-amber-300/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-2xs text-amber-900">
+        <div class="flex items-center gap-2 flex-wrap text-xs">
+          <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-200/90 text-amber-800 shrink-0 font-bold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+            </svg>
+          </span>
+          <span class="text-amber-900 font-bold">Pendingan tanggal</span>
+          <div class="inline-flex items-center gap-1.5 flex-wrap">
+            ${badgesSentenceHtml}
+          </div>
+        </div>
+        <div class="text-[10px] text-amber-700/80 hidden sm:block shrink-0">
+          Klik tanggal untuk melihat unit pendingan
+        </div>
+      </div>
+    `;
+    container.classList.remove('hidden');
+  }
 
   function shiftInspeksiDate(dir) {
     _ensureInspeksiState();
@@ -638,6 +779,7 @@
     const clSel = document.getElementById('inspeksi-filter-cluster');
     const glSel = document.getElementById('inspeksi-filter-gl');
     const srchInp = document.getElementById('inspeksi-search-input');
+    _clearIfBrowserAutofill(srchInp);
 
     state.inspeksiFilter.date = dateInp?.value || _todayStr();
     state.inspeksiFilter.cluster = clSel?.value || 'all';
@@ -651,7 +793,10 @@
   function renderInspeksiScheduleTable() {
     _ensureInspeksiState();
     _syncInspeksiAdminVisibility();
+    _syncInspeksiViewModeButtons();
     _refreshGlDatalistAndFilter();
+    _syncSearchInputWithState(document.getElementById('inspeksi-search-input'), state.inspeksiFilter.search || '');
+    renderInspeksiPendingBanner();
 
     const dateInp = document.getElementById('inspeksi-filter-date');
     if (dateInp && !dateInp.value) {
@@ -671,7 +816,7 @@
     const chipsEl = document.getElementById('inspeksi-summary-chips');
     if (!container) return;
 
-    const viewMode = state.inspeksiFilter.viewMode || 'week';
+    const viewMode = state.inspeksiFilter.viewMode || 'day';
     const clusterFilter = (state.inspeksiFilter.cluster || 'all').toLowerCase();
     const glFilter = (state.inspeksiFilter.gl || 'all');
     const search = (state.inspeksiFilter.search || '').trim().toLowerCase();
@@ -713,7 +858,7 @@
     const doneNonAch = rows.filter(r => r.status === 'non_ach').length;
     const activeRows = rows.filter(r => {
       const st = String(r.status || 'scheduled').toLowerCase();
-      return st === 'scheduled' || st === '';
+      return st === 'scheduled' || st === '' || st === 'pending';
     });
     const pending = activeRows.length;
 
@@ -765,10 +910,13 @@
             </td>
           </tr>`;
       } else {
+        const todayStr = _todayStr();
         clusterRows.forEach(item => {
           const st = String(item.status || 'scheduled').toLowerCase();
           const glDisplay = String(item.gl_name || '').trim();
           const tglShort = _formatDateId(item.tanggal, true);
+          const itemDateStr = String(item.tanggal || '').split('T')[0];
+          const isPendingRow = (st === 'scheduled' || st === '' || st === 'pending') && Boolean(itemDateStr && itemDateStr < todayStr);
 
           let statusBadge = '';
           if (st === 'ach') {
@@ -820,8 +968,11 @@
           }
 
           tbodyHtml += `
-            <tr class="hover:bg-slate-50/80 transition align-middle ${st === 'ach' ? 'bg-emerald-50/20' : (st === 'non_ach' ? 'bg-rose-50/20' : '')}">
-              <td class="py-1.5 px-2 font-mono text-[9.5px] md:text-[10px] font-semibold text-slate-700 break-words">${_esc(tglShort)}</td>
+            <tr class="hover:bg-slate-50/80 transition align-middle ${st === 'ach' ? 'bg-emerald-50/20' : (st === 'non_ach' ? 'bg-rose-50/20' : (isPendingRow ? 'bg-amber-50/70' : ''))}">
+              <td class="py-1.5 px-2 font-mono text-[9.5px] md:text-[10px] font-semibold text-slate-700 break-words">
+                <div>${_esc(tglShort)}</div>
+                ${isPendingRow ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[8px] font-extrabold uppercase tracking-tight">PENDING</span>` : ''}
+              </td>
               <td class="py-1.5 px-2 break-words">
                 <button type="button" onclick="openInspeksiDetailModalBySchedule('${_esc(item.id)}')" class="font-black text-slate-950 font-mono hover:text-emerald-700 text-left cursor-pointer text-[11.5px] sm:text-[12px] leading-snug block">
                   ${_esc(item.no_lambung)}
@@ -2183,6 +2334,7 @@
     const toEl = document.getElementById('riwayat-inspeksi-date-to');
     if (fromEl && fromEl.value !== f.dateFrom) fromEl.value = f.dateFrom || '';
     if (toEl && toEl.value !== f.dateTo) toEl.value = f.dateTo || '';
+    _syncSearchInputWithState(document.getElementById('riwayat-inspeksi-search'), f.search || '');
   }
 
   function resetRiwayatInspeksiFilter() {
@@ -2213,12 +2365,14 @@
 
   function onRiwayatInspeksiFilterChange() {
     _ensureInspeksiState();
+    const srEl = document.getElementById('riwayat-inspeksi-search');
+    _clearIfBrowserAutofill(srEl);
     state.riwayatInspeksiFilter = {
       dateFrom: document.getElementById('riwayat-inspeksi-date-from')?.value || '',
       dateTo: document.getElementById('riwayat-inspeksi-date-to')?.value || '',
       cluster: document.getElementById('riwayat-inspeksi-filter-cluster')?.value || 'all',
       status: document.getElementById('riwayat-inspeksi-filter-status')?.value || 'all',
-      search: document.getElementById('riwayat-inspeksi-search')?.value || '',
+      search: srEl?.value || '',
       _initialized: true
     };
     renderRiwayatInspeksiTable();
@@ -2348,6 +2502,7 @@
     const toEl = document.getElementById('pica-inspeksi-date-to');
     if (fromEl && fromEl.value !== f.dateFrom) fromEl.value = f.dateFrom || '';
     if (toEl && toEl.value !== f.dateTo) toEl.value = f.dateTo || '';
+    _syncSearchInputWithState(document.getElementById('pica-inspeksi-search'), f.search || '');
   }
 
   function resetPicaInspeksiFilter() {
@@ -2394,12 +2549,14 @@
 
   function onPicaInspeksiFilterChange() {
     _ensureInspeksiState();
+    const srEl = document.getElementById('pica-inspeksi-search');
+    _clearIfBrowserAutofill(srEl);
     state.picaInspeksiFilter = {
       ...state.picaInspeksiFilter,
       dateFrom: document.getElementById('pica-inspeksi-date-from')?.value || '',
       dateTo: document.getElementById('pica-inspeksi-date-to')?.value || '',
       cluster: document.getElementById('pica-inspeksi-filter-cluster')?.value || 'all',
-      search: document.getElementById('pica-inspeksi-search')?.value || '',
+      search: srEl?.value || '',
       _initialized: true
     };
     renderPicaInspeksiTable();

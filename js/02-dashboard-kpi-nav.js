@@ -5591,15 +5591,17 @@ const FILTER_GROUPS_CONFIG = {
       if (dEl) dEl.value = today;
       if (cEl) cEl.value = 'all';
       if (gEl) gEl.value = 'all';
-      if (typeof setInspeksiViewMode === 'function') setInspeksiViewMode('week');
+      if (typeof setInspeksiViewMode === 'function') setInspeksiViewMode('day');
       captureAppliedFilterSnapshot('inspeksi');
       if (typeof onInspeksiFilterChange === 'function') onInspeksiFilterChange();
     },
     isActive() {
+      const today = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : '';
+      const d = document.getElementById('inspeksi-filter-date')?.value || '';
       const c = document.getElementById('inspeksi-filter-cluster')?.value || 'all';
       const g = document.getElementById('inspeksi-filter-gl')?.value || 'all';
-      const vm = state?.inspeksiFilter?.viewMode || 'week';
-      return c !== 'all' || g !== 'all' || vm === 'day';
+      const vm = state?.inspeksiFilter?.viewMode || 'day';
+      return (today && d && d !== today) || c !== 'all' || g !== 'all' || vm === 'week';
     }
   },
   'riwayat-inspeksi': {
