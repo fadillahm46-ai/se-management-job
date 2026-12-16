@@ -1716,6 +1716,30 @@ function renderAppForUser(user) {
     }
   }
 
+  // Bar Switcher Dashboard (LT/WT & INSPEKSI): hanya untuk Admin, Planner, dan GL
+  const dashSwitcher = document.getElementById('dashboard-mode-switcher');
+  const inspDashEl = document.getElementById('inspeksi-dashboard-container');
+  const canUseInspeksiDash = ['admin', 'planner', 'gl', 'group_leader'].includes(String(user.role || '').toLowerCase());
+  if (typeof state !== 'undefined') {
+    state.activeDashboardSubtab = 'ltwt';
+  }
+  if (dashSwitcher) {
+    if (canUseInspeksiDash) {
+      dashSwitcher.classList.remove('hidden');
+      dashSwitcher.classList.add('flex');
+    } else {
+      dashSwitcher.classList.add('hidden');
+      dashSwitcher.classList.remove('flex');
+    }
+  }
+  if (inspDashEl) inspDashEl.classList.add('hidden');
+  const btnDashLt = document.getElementById('btn-dash-sub-ltwt');
+  const btnDashInsp = document.getElementById('btn-dash-sub-inspeksi');
+  if (btnDashLt && btnDashInsp) {
+    btnDashLt.className = 'px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide bg-emerald-600 text-white shadow-2xs transition cursor-pointer';
+    btnDashInsp.className = 'px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer';
+  }
+
   console.log('[App] Rendering UI untuk role:', user.role);
 
   // Forceful layout transition
@@ -1811,6 +1835,9 @@ function renderAppForUser(user) {
   const mobMpMore = document.getElementById('mob-nav-mp-more');
   const mobOrder = document.getElementById('mob-nav-order');
   const mobProfile = document.getElementById('mob-nav-profile');
+  const mobInspeksi = document.getElementById('mob-nav-inspeksi');
+  const mobRiwayatInspeksi = document.getElementById('mob-nav-riwayat-inspeksi');
+  const mobPicaInspeksi = document.getElementById('mob-nav-pica-inspeksi');
 
   // Dashboard Containers & Sections
   const adminDash = document.getElementById('admin-dashboard-container');
@@ -1878,33 +1905,23 @@ function renderAppForUser(user) {
     if (btnInputWt) btnInputWt.classList.add('hidden');
     if (btnDashJumpJadwal) btnDashJumpJadwal.classList.remove('hidden');
 
-    // Mobile Nav Admin: Beranda (1), Lubetruck (2), Water Truck (3), Riwayat Selesai (4), Lainnya (5)
+    // Mobile Nav Admin/Planner: Beranda (1), Inspeksi (2), Riwayat Insp. (3), PICA Insp. (4), Lainnya (5)
     if (mobDashboard) mobDashboard.style.order = '1';
-    if (mobLt) mobLt.style.order = '2';
-    if (mobWt) mobWt.style.order = '3';
-    if (mobMpComp) mobMpComp.style.order = '4';
+    if (mobInspeksi) mobInspeksi.style.order = '2';
+    if (mobRiwayatInspeksi) mobRiwayatInspeksi.style.order = '3';
+    if (mobPicaInspeksi) mobPicaInspeksi.style.order = '4';
     if (mobAdminMore) mobAdminMore.style.order = '5';
-    if (mobJobReq) mobJobReq.style.order = '';
-    if (mobAirCleaner) mobAirCleaner.style.order = '';
-    if (mobOrder) mobOrder.style.order = '';
-    if (mobProfile) mobProfile.style.order = '';
-    if (mobMpSched) mobMpSched.style.order = '';
-    if (mobMpUnsched) mobMpUnsched.style.order = '';
-    if (mobMpMore) mobMpMore.style.order = '';
-    const mobCompLblAdmin = document.getElementById('mob-nav-comp-label');
-    if (mobCompLblAdmin) mobCompLblAdmin.textContent = 'Riwayat';
+    [mobLt, mobWt, mobMpComp, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
+      if (el) el.style.order = '';
+    });
     if (mobDashboard) mobDashboard.classList.remove('hidden');
-    if (mobLt) mobLt.classList.remove('hidden');
-    if (mobWt) mobLt && mobWt.classList.remove('hidden');
-    if (mobMpComp) mobMpComp.classList.remove('hidden');
+    if (mobInspeksi) mobInspeksi.classList.remove('hidden');
+    if (mobRiwayatInspeksi) mobRiwayatInspeksi.classList.remove('hidden');
+    if (mobPicaInspeksi) mobPicaInspeksi.classList.remove('hidden');
     if (mobAdminMore) mobAdminMore.classList.remove('hidden');
-    if (mobJobReq) mobJobReq.classList.add('hidden');
-    if (mobAirCleaner) mobAirCleaner.classList.add('hidden');
-    if (mobOrder) mobOrder.classList.add('hidden');
-    if (mobProfile) mobProfile.classList.add('hidden');
-    if (mobMpSched) mobMpSched.classList.add('hidden');
-    if (mobMpUnsched) mobMpUnsched.classList.add('hidden');
-    if (mobMpMore) mobMpMore.classList.add('hidden');
+    [mobLt, mobWt, mobMpComp, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
+      if (el) el.classList.add('hidden');
+    });
 
     if (adminDash) adminDash.classList.remove('hidden');
     if (mpDash) mpDash.classList.add('hidden');
@@ -1975,20 +1992,15 @@ function renderAppForUser(user) {
       colMonitoringGl.classList.add('lg:col-span-2');
     }
 
+    // Mobile Nav GL: Beranda (1), Inspeksi (2), Riwayat Insp. (3), PICA Insp. (4), Lainnya (5)
     if (mobDashboard) { mobDashboard.classList.remove('hidden'); mobDashboard.style.order = '1'; }
-    if (mobLt) { mobLt.classList.remove('hidden'); mobLt.style.order = '2'; }
-    if (mobWt) { mobWt.classList.remove('hidden'); mobWt.style.order = '3'; }
-    if (mobMpComp) { mobMpComp.classList.remove('hidden'); mobMpComp.style.order = '4'; }
+    if (mobInspeksi) { mobInspeksi.classList.remove('hidden'); mobInspeksi.style.order = '2'; }
+    if (mobRiwayatInspeksi) { mobRiwayatInspeksi.classList.remove('hidden'); mobRiwayatInspeksi.style.order = '3'; }
+    if (mobPicaInspeksi) { mobPicaInspeksi.classList.remove('hidden'); mobPicaInspeksi.style.order = '4'; }
     if (mobAdminMore) { mobAdminMore.classList.remove('hidden'); mobAdminMore.style.order = '5'; }
-    const mobCompLblGl = document.getElementById('mob-nav-comp-label');
-    if (mobCompLblGl) mobCompLblGl.textContent = 'Riwayat';
-    if (mobJobReq) mobJobReq.classList.add('hidden');
-    if (mobAirCleaner) mobAirCleaner.classList.add('hidden');
-    if (mobOrder) mobOrder.classList.add('hidden');
-    if (mobProfile) mobProfile.classList.add('hidden');
-    if (mobMpSched) mobMpSched.classList.add('hidden');
-    if (mobMpUnsched) mobMpUnsched.classList.add('hidden');
-    if (mobMpMore) mobMpMore.classList.add('hidden');
+    [mobLt, mobWt, mobMpComp, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
+      if (el) { el.classList.add('hidden'); el.style.order = ''; }
+    });
 
     syncAllDateFiltersToToday();
     navigateTab('dashboard');
@@ -2060,13 +2072,9 @@ function renderAppForUser(user) {
       profileLogoutBtn.classList.add('flex');
     }
     // Sembunyikan tombol lainnya di bottom nav
-    if (mobAdminMore) mobAdminMore.classList.add('hidden');
-    if (mobAirCleaner) mobAirCleaner.classList.add('hidden');
-    if (mobJobReq) mobJobReq.classList.add('hidden');
-    if (mobOrder) mobOrder.classList.add('hidden');
-    if (mobMpSched) mobMpSched.classList.add('hidden');
-    if (mobMpUnsched) mobMpUnsched.classList.add('hidden');
-    if (mobMpMore) mobMpMore.classList.add('hidden');
+    [mobAdminMore, mobAirCleaner, mobJobReq, mobOrder, mobMpSched, mobMpUnsched, mobMpMore, mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi].forEach(el => {
+      if (el) { el.classList.add('hidden'); el.style.order = ''; }
+    });
 
     syncAllDateFiltersToToday();
     navigateTab('lt-schedule');
@@ -2152,13 +2160,9 @@ function renderAppForUser(user) {
       mobAdminMore.style.order = '5';
     }
     // Sembunyikan tombol lainnya di bottom nav utama
-    if (mobAirCleaner) mobAirCleaner.classList.add('hidden');
-    if (mobJobReq) mobJobReq.classList.add('hidden');
-    if (mobOrder) mobOrder.classList.add('hidden');
-    if (mobProfile) mobProfile.classList.add('hidden');
-    if (mobMpSched) mobMpSched.classList.add('hidden');
-    if (mobMpUnsched) mobMpUnsched.classList.add('hidden');
-    if (mobMpMore) mobMpMore.classList.add('hidden');
+    [mobAirCleaner, mobJobReq, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore, mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi].forEach(el => {
+      if (el) { el.classList.add('hidden'); el.style.order = ''; }
+    });
 
     syncAllDateFiltersToToday();
     navigateTab('dashboard');
@@ -2204,6 +2208,9 @@ function renderAppForUser(user) {
     if (mobOrder) mobOrder.classList.add('hidden');
     if (mobJobReq) mobJobReq.classList.add('hidden');
     if (mobProfile) mobProfile.classList.remove('hidden');
+    [mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi].forEach(el => {
+      if (el) { el.classList.add('hidden'); el.style.order = ''; }
+    });
 
     syncAllDateFiltersToToday();
     navigateTab('profile');
@@ -2259,7 +2266,8 @@ function renderAppForUser(user) {
       if (moreMpAir) moreMpAir.classList.add('hidden');
     }
 
-    [mobDashboard, mobLt, mobWt, mobJobReq, mobAdminMore, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpComp, mobMpMore].forEach(el => { if (el) el.style.order = ''; });
+    [mobDashboard, mobLt, mobWt, mobJobReq, mobAdminMore, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpComp, mobMpMore, mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi].forEach(el => { if (el) el.style.order = ''; });
+    [mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi].forEach(el => { if (el) el.classList.add('hidden'); });
     const mobCompLblMp = document.getElementById('mob-nav-comp-label');
     if (mobCompLblMp) mobCompLblMp.textContent = 'Riwayat';
     // Mobile Nav Manpower:
@@ -4290,13 +4298,21 @@ function navigateTab(tabKey) {
     _pendingNavRenderTimer = null;
     if (state.activeTab !== tabKey) return;
     if (tabKey === 'dashboard') {
-      const isExecDash = (typeof isExecutiveDashboardRole === 'function')
-        ? isExecutiveDashboardRole(state.currentUser?.role)
-        : ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(String(state.currentUser?.role || '').toLowerCase());
-      if (isExecDash) {
-        refreshDashboardData();
+      const curRole = String(state.currentUser?.role || '').toLowerCase();
+      const canUseInspeksiDash = ['admin', 'planner', 'gl', 'group_leader'].includes(curRole);
+      if (canUseInspeksiDash && state.activeDashboardSubtab === 'inspeksi') {
+        if (typeof switchDashboardSubtab === 'function') {
+          switchDashboardSubtab('inspeksi');
+        }
       } else {
-        renderManpowerDashboard();
+        const isExecDash = (typeof isExecutiveDashboardRole === 'function')
+          ? isExecutiveDashboardRole(state.currentUser?.role)
+          : ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'track', 'tim_track', 'gl', 'group_leader'].includes(curRole);
+        if (isExecDash) {
+          refreshDashboardData();
+        } else {
+          renderManpowerDashboard();
+        }
       }
     } else if (tabKey === 'lt-schedule') {
       renderLtScheduleTable();
@@ -4388,7 +4404,11 @@ function updateMobileNav(tabKey) {
     targetBtnId = 'mob-nav-dashboard';
     activeColorClass = 'text-slate-900';
   } else if (tabKey === 'lt-schedule') {
-    if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track' || state.currentUser?.role === 'cmc') {
+    const r = state.currentUser?.role;
+    if (isAdminOrPlanner(r) || r === 'gl') {
+      targetBtnId = 'mob-nav-admin-more';
+      activeColorClass = 'text-[#78350f]';
+    } else if (r === 'basecontrol' || r === 'track' || r === 'cmc') {
       targetBtnId = 'mob-nav-lt';
       activeColorClass = 'text-[#78350f]';
     } else {
@@ -4396,7 +4416,11 @@ function updateMobileNav(tabKey) {
       activeColorClass = 'text-emerald-700';
     }
   } else if (tabKey === 'wt-schedule') {
-    if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'track' || state.currentUser?.role === 'cmc') {
+    const r = state.currentUser?.role;
+    if (isAdminOrPlanner(r) || r === 'gl') {
+      targetBtnId = 'mob-nav-admin-more';
+      activeColorClass = 'text-blue-600';
+    } else if (r === 'basecontrol' || r === 'track' || r === 'cmc') {
       targetBtnId = 'mob-nav-wt';
       activeColorClass = 'text-blue-600';
     } else {
@@ -4415,7 +4439,8 @@ function updateMobileNav(tabKey) {
     targetBtnId = 'mob-nav-mp-unsched';
     activeColorClass = 'text-amber-600';
   } else if (tabKey === 'completed') {
-    targetBtnId = 'mob-nav-mp-comp';
+    const r = state.currentUser?.role;
+    targetBtnId = (isAdminOrPlanner(r) || r === 'gl') ? 'mob-nav-admin-more' : 'mob-nav-mp-comp';
     activeColorClass = 'text-emerald-700';
   } else if (tabKey === 'air-cleaner-monitor') {
     const isTrackOrBc = (state.currentUser?.role === 'track' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'base_control');
@@ -4429,7 +4454,34 @@ function updateMobileNav(tabKey) {
       targetBtnId = 'mob-nav-mp-more';
       activeColorClass = 'text-emerald-700';
     }
-  } else if (tabKey === 'mp-kontak-pro' || tabKey === 'more' || tabKey === 'inspeksi' || tabKey === 'riwayat-inspeksi' || tabKey === 'pica-inspeksi') {
+  } else if (tabKey === 'inspeksi') {
+    const r = state.currentUser?.role;
+    if (isAdminOrPlanner(r) || r === 'gl') {
+      targetBtnId = 'mob-nav-inspeksi';
+      activeColorClass = 'text-emerald-700';
+    } else {
+      targetBtnId = 'mob-nav-admin-more';
+      activeColorClass = 'text-slate-900';
+    }
+  } else if (tabKey === 'riwayat-inspeksi') {
+    const r = state.currentUser?.role;
+    if (isAdminOrPlanner(r) || r === 'gl') {
+      targetBtnId = 'mob-nav-riwayat-inspeksi';
+      activeColorClass = 'text-indigo-600';
+    } else {
+      targetBtnId = 'mob-nav-admin-more';
+      activeColorClass = 'text-slate-900';
+    }
+  } else if (tabKey === 'pica-inspeksi') {
+    const r = state.currentUser?.role;
+    if (isAdminOrPlanner(r) || r === 'gl') {
+      targetBtnId = 'mob-nav-pica-inspeksi';
+      activeColorClass = 'text-rose-600';
+    } else {
+      targetBtnId = 'mob-nav-admin-more';
+      activeColorClass = 'text-slate-900';
+    }
+  } else if (tabKey === 'mp-kontak-pro' || tabKey === 'more') {
     if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'base_control' || state.currentUser?.role === 'track') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-slate-900';
@@ -4458,7 +4510,7 @@ function updateMobileNav(tabKey) {
   const resetBtn = (btn) => {
     btn.classList.remove(
       'mob-nav-pop',
-      'text-slate-900', 'text-emerald-700', 'text-amber-600', 'text-rose-600', 'text-purple-600',
+      'text-slate-900', 'text-emerald-700', 'text-amber-600', 'text-rose-600', 'text-purple-600', 'text-indigo-600',
       'text-[#78350f]', 'text-blue-600', 'text-teal-600', 'font-bold'
     );
     btn.classList.add('text-slate-400');
@@ -5519,6 +5571,88 @@ const FILTER_GROUPS_CONFIG = {
       const c = getEffectiveFilterValue('master-armada', 'filter-armada-cluster', 'ALL');
       return (t && t !== 'ALL') || (c && c !== 'ALL');
     }
+  },
+  'inspeksi': {
+    title: 'Filter Jadwal Inspeksi',
+    groupId: 'filter-group-inspeksi',
+    mobTriggerId: 'mob-filter-trigger-inspeksi',
+    noApplyButton: true,
+    inputs: ['inspeksi-filter-date', 'inspeksi-filter-cluster', 'inspeksi-filter-gl'],
+    resetLabel: 'Reset',
+    apply() {
+      captureAppliedFilterSnapshot('inspeksi');
+      if (typeof onInspeksiFilterChange === 'function') onInspeksiFilterChange();
+    },
+    reset() {
+      const today = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : new Date().toISOString().split('T')[0];
+      const dEl = document.getElementById('inspeksi-filter-date');
+      const cEl = document.getElementById('inspeksi-filter-cluster');
+      const gEl = document.getElementById('inspeksi-filter-gl');
+      if (dEl) dEl.value = today;
+      if (cEl) cEl.value = 'all';
+      if (gEl) gEl.value = 'all';
+      if (typeof setInspeksiViewMode === 'function') setInspeksiViewMode('week');
+      captureAppliedFilterSnapshot('inspeksi');
+      if (typeof onInspeksiFilterChange === 'function') onInspeksiFilterChange();
+    },
+    isActive() {
+      const c = document.getElementById('inspeksi-filter-cluster')?.value || 'all';
+      const g = document.getElementById('inspeksi-filter-gl')?.value || 'all';
+      const vm = state?.inspeksiFilter?.viewMode || 'week';
+      return c !== 'all' || g !== 'all' || vm === 'day';
+    }
+  },
+  'riwayat-inspeksi': {
+    title: 'Filter Riwayat Inspeksi',
+    groupId: 'filter-group-riwayat-inspeksi',
+    mobTriggerId: 'mob-filter-trigger-riwayat-inspeksi',
+    noApplyButton: true,
+    inputs: ['riwayat-inspeksi-date-from', 'riwayat-inspeksi-date-to', 'riwayat-inspeksi-filter-cluster', 'riwayat-inspeksi-filter-status'],
+    resetLabel: 'Reset 1 Week',
+    apply() {
+      captureAppliedFilterSnapshot('riwayat-inspeksi');
+      if (typeof onRiwayatInspeksiFilterChange === 'function') onRiwayatInspeksiFilterChange();
+    },
+    reset() {
+      if (typeof resetRiwayatInspeksiFilter === 'function') resetRiwayatInspeksiFilter();
+      captureAppliedFilterSnapshot('riwayat-inspeksi');
+    },
+    isActive() {
+      const c = document.getElementById('riwayat-inspeksi-filter-cluster')?.value || 'all';
+      const s = document.getElementById('riwayat-inspeksi-filter-status')?.value || 'all';
+      const df = document.getElementById('riwayat-inspeksi-date-from')?.value || '';
+      const dt = document.getElementById('riwayat-inspeksi-date-to')?.value || '';
+      const today = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : new Date().toISOString().split('T')[0];
+      const wk = (typeof getMiningWeekRange === 'function') ? getMiningWeekRange(today) : null;
+      const dateChanged = Boolean(wk && ((df && df !== wk.startDate) || (dt && dt !== wk.endDate)));
+      return c !== 'all' || s !== 'all' || dateChanged;
+    }
+  },
+  'pica-inspeksi': {
+    title: 'Filter Log PICA Inspeksi',
+    groupId: 'filter-group-pica-inspeksi',
+    mobTriggerId: 'mob-filter-trigger-pica-inspeksi',
+    noApplyButton: true,
+    inputs: ['pica-inspeksi-date-from', 'pica-inspeksi-date-to', 'pica-inspeksi-filter-cluster'],
+    resetLabel: 'Reset 1 Week',
+    apply() {
+      captureAppliedFilterSnapshot('pica-inspeksi');
+      if (typeof onPicaInspeksiFilterChange === 'function') onPicaInspeksiFilterChange();
+    },
+    reset() {
+      if (typeof resetPicaInspeksiFilter === 'function') resetPicaInspeksiFilter();
+      captureAppliedFilterSnapshot('pica-inspeksi');
+    },
+    isActive() {
+      const c = document.getElementById('pica-inspeksi-filter-cluster')?.value || 'all';
+      const st = state?.picaInspeksiFilter?.status || 'all';
+      const df = document.getElementById('pica-inspeksi-date-from')?.value || '';
+      const dt = document.getElementById('pica-inspeksi-date-to')?.value || '';
+      const today = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : new Date().toISOString().split('T')[0];
+      const wk = (typeof getMiningWeekRange === 'function') ? getMiningWeekRange(today) : null;
+      const dateChanged = Boolean(wk && ((df && df !== wk.startDate) || (dt && dt !== wk.endDate)));
+      return c !== 'all' || st !== 'all' || dateChanged;
+    }
   }
 };
 
@@ -5604,7 +5738,10 @@ const FILTER_GROUP_TO_TAB_MAP = {
   'master-roster': 'master-data',
   'master-units': 'master-data',
   'master-accounts': 'master-data',
-  'master-armada': 'master-data'
+  'master-armada': 'master-data',
+  'inspeksi': 'inspeksi',
+  'riwayat-inspeksi': 'riwayat-inspeksi',
+  'pica-inspeksi': 'pica-inspeksi'
 };
 
 function applyFilterGroup(groupKey) {

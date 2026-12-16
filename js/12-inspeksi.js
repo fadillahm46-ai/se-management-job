@@ -616,6 +616,7 @@
       }
     }
     renderInspeksiScheduleTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('inspeksi');
   }
   window.setInspeksiViewMode = setInspeksiViewMode;
 
@@ -643,6 +644,7 @@
     state.inspeksiFilter.gl = glSel?.value || 'all';
     state.inspeksiFilter.search = srchInp?.value || '';
     renderInspeksiScheduleTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('inspeksi');
   }
   window.onInspeksiFilterChange = onInspeksiFilterChange;
 
@@ -1445,6 +1447,7 @@
     const uKey = String(unitNo || '').trim().toUpperCase();
     const curRange = _getWeekRange(refDateStr || _todayStr());
     const unitHist = (state.inspeksiHistory || []).filter(h => h && String(h.no_lambung || '').trim().toUpperCase() === uKey);
+    const unitSched = (state.inspeksiSchedules || []).filter(s => s && String(s.no_lambung || '').trim().toUpperCase() === uKey);
 
     const badges = [];
     for (let offset = -3; offset <= -1; offset++) {
@@ -1482,17 +1485,32 @@
             <span>${_esc(tglLabel)} (NON-ACH)</span>
           </button>`);
       } else {
-        const rangeShort = `${_formatDateId(ws).slice(0, 5)}–${_formatDateId(we).slice(0, 5)}`;
-        badges.push(`
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold bg-rose-50 text-rose-700 border border-rose-300"
-            title="Belum ada action inspeksi pada ${wLabel} (${rangeShort})">
-            <span>✕ ${wLabel}</span>
-            <span class="text-slate-400">•</span>
-            <span>${rangeShort} (Tidak Action)</span>
-          </span>`);
+        // Tampilkan tanda X merah HANYA apabila unit memang dijadwalkan pada week tersebut namun belum di-action
+        const schedInWeek = unitSched.find(s => {
+          const sw = String(s.week_start || '').split('T')[0];
+          const stgl = String(s.tanggal || '').split('T')[0];
+          return (sw && sw === ws) || (stgl >= ws && stgl <= we);
+        });
+        if (schedInWeek) {
+          const tglSchLabel = _formatDateId(schedInWeek.tanggal || ws);
+          badges.push(`
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold bg-rose-50 text-rose-700 border border-rose-300"
+              title="Dijadwalkan pada ${wLabel} (${tglSchLabel}) namun belum ada action inspeksi">
+              <span>✕ ${wLabel}</span>
+              <span class="text-slate-400">•</span>
+              <span>${_esc(tglSchLabel)} (Tidak Action)</span>
+            </span>`);
+        }
       }
     }
 
+    if (badges.length === 0) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    el.classList.remove('hidden');
     el.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Riwayat Inspeksi 3 Week Terakhir</span>
@@ -2189,6 +2207,7 @@
     if (stEl) stEl.value = 'all';
     if (srEl) srEl.value = '';
     renderRiwayatInspeksiTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('riwayat-inspeksi');
   }
   window.resetRiwayatInspeksiFilter = resetRiwayatInspeksiFilter;
 
@@ -2203,6 +2222,7 @@
       _initialized: true
     };
     renderRiwayatInspeksiTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('riwayat-inspeksi');
   }
   window.onRiwayatInspeksiFilterChange = onRiwayatInspeksiFilterChange;
 
@@ -2257,17 +2277,17 @@
 
     let html = `
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+        <table class="w-full text-left text-[11px] md:text-xs">
+          <thead class="bg-slate-50 text-slate-500 uppercase text-[9.5px] md:text-[10px] font-bold border-b border-slate-200">
             <tr>
-              <th class="py-2.5 px-3">No ID</th>
-              <th class="py-2.5 px-3">Tgl Eksekusi</th>
-              <th class="py-2.5 px-3">No &amp; Type Unit</th>
-              <th class="py-2.5 px-3">Cluster &amp; Lokasi</th>
-              <th class="py-2.5 px-3">Nama GL</th>
-              <th class="py-2.5 px-3">Hasil Inspeksi</th>
-              <th class="py-2.5 px-3 text-center">Status PICA</th>
-              <th class="py-2.5 px-3 text-center">Detail</th>
+              <th class="hidden md:table-cell py-2.5 px-3">No ID</th>
+              <th class="py-2 px-1.5 md:py-2.5 md:px-3"><span class="md:hidden">Tgl</span><span class="hidden md:inline">Tgl Eksekusi</span></th>
+              <th class="py-2 px-1.5 md:py-2.5 md:px-3"><span class="md:hidden">Unit</span><span class="hidden md:inline">No &amp; Type Unit</span></th>
+              <th class="py-2 px-1.5 md:py-2.5 md:px-3"><span class="md:hidden">Kluster</span><span class="hidden md:inline">Cluster &amp; Lokasi</span></th>
+              <th class="py-2 px-1.5 md:py-2.5 md:px-3">Nama GL</th>
+              <th class="py-2 px-1.5 md:py-2.5 md:px-3"><span class="md:hidden">Hasil</span><span class="hidden md:inline">Hasil Inspeksi</span></th>
+              <th class="hidden md:table-cell py-2.5 px-3 text-center">Status PICA</th>
+              <th class="hidden md:table-cell py-2.5 px-3 text-center">Detail</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">`;
@@ -2278,30 +2298,30 @@
       const picaStatus = picaRec ? picaRec.status : (h.pica_status || '-');
 
       const hasilHtml = isNonAch
-        ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">NON-ACH (${_esc(h.non_ach_category || 'Kendala')})</span>`
+        ? `<span class="inline-block px-2 py-0.5 rounded-full text-[9.5px] md:text-[10px] font-bold bg-rose-100 text-rose-800">NON-ACH (${_esc(h.non_ach_category || 'Kendala')})</span>`
         : (h.has_temuan
-          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${h.total_bersih || 0} Good • ${h.total_kotor || 0} Bad</span>`
-          : `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${h.total_bersih || 5} Area Good</span>`);
+          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[9.5px] md:text-[10px] font-bold bg-amber-100 text-amber-800">${h.total_bersih || 0} Good • ${h.total_kotor || 0} Bad</span>`
+          : `<span class="inline-block px-2 py-0.5 rounded-full text-[9.5px] md:text-[10px] font-bold bg-emerald-100 text-emerald-800">${h.total_bersih || 5} Area Good</span>`);
 
       let picaBadge = '<span class="text-slate-400">-</span>';
       if (picaStatus === 'open') picaBadge = '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">OPEN</span>';
       else if (picaStatus === 'close') picaBadge = '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">CLOSE</span>';
 
       html += `
-        <tr class="hover:bg-slate-50/70 transition">
-          <td class="py-2.5 px-3 font-mono text-[10px] font-bold text-slate-600">${_esc(h.id)}</td>
-          <td class="py-2.5 px-3 font-semibold text-slate-800">${_esc(_formatDateId(h.tanggal_eksekusi))}<div class="text-[10px] text-slate-400">${_esc(h.waktu_eksekusi || '')}</div></td>
-          <td class="py-2.5 px-3">
-            <button type="button" onclick="openInspeksiDetailModalByHistory('${_esc(h.id)}')" class="text-left group cursor-pointer">
-              <div class="font-extrabold text-slate-900 group-hover:text-emerald-700">${_esc(h.no_lambung)}</div>
-              <div class="text-[10px] text-slate-400">${_esc(h.type_unit || '')}</div>
+        <tr class="hover:bg-slate-50/70 transition align-middle">
+          <td class="hidden md:table-cell py-2.5 px-3 font-mono text-[10px] font-bold text-slate-600">${_esc(h.id)}</td>
+          <td class="py-2 px-1.5 md:py-2.5 md:px-3 font-semibold text-slate-800 whitespace-nowrap">${_esc(_formatDateId(h.tanggal_eksekusi))}<div class="text-[9.5px] md:text-[10px] text-slate-400">${_esc(h.waktu_eksekusi || '')}</div></td>
+          <td class="py-2 px-1.5 md:py-2.5 md:px-3">
+            <button type="button" onclick="openInspeksiDetailModalByHistory('${_esc(h.id)}')" class="text-left group cursor-pointer" title="Klik untuk lihat detail inspeksi">
+              <div class="font-extrabold text-emerald-700 md:text-slate-900 group-hover:text-emerald-700 underline md:no-underline">${_esc(h.no_lambung)}</div>
+              <div class="hidden md:block text-[10px] text-slate-400">${_esc(h.type_unit || '')}</div>
             </button>
           </td>
-          <td class="py-2.5 px-3"><div class="font-bold text-slate-800">KGU ${_esc(_normCluster(h.cluster))}</div><div class="text-[10px] text-slate-400">${_esc(h.lokasi || '-')}</div></td>
-          <td class="py-2.5 px-3 font-bold text-emerald-800">${_esc(h.gl_name || '-')}</td>
-          <td class="py-2.5 px-3">${hasilHtml}</td>
-          <td class="py-2.5 px-3 text-center">${picaBadge}</td>
-          <td class="py-2.5 px-3 text-center">
+          <td class="py-2 px-1.5 md:py-2.5 md:px-3"><div class="font-bold text-slate-800">KGU ${_esc(_normCluster(h.cluster))}</div><div class="hidden md:block text-[10px] text-slate-400">${_esc(h.lokasi || '-')}</div></td>
+          <td class="py-2 px-1.5 md:py-2.5 md:px-3 font-bold text-emerald-800">${_esc(h.gl_name || '-')}</td>
+          <td class="py-2 px-1.5 md:py-2.5 md:px-3">${hasilHtml}</td>
+          <td class="hidden md:table-cell py-2.5 px-3 text-center">${picaBadge}</td>
+          <td class="hidden md:table-cell py-2.5 px-3 text-center">
             <button type="button" onclick="openInspeksiDetailModalByHistory('${_esc(h.id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer">Lihat Detail</button>
           </td>
         </tr>`;
@@ -2350,6 +2370,7 @@
     if (clEl) clEl.value = 'all';
     if (srEl) srEl.value = '';
     setPicaInspeksiStatusFilter('all');
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('pica-inspeksi');
   }
   window.resetPicaInspeksiFilter = resetPicaInspeksiFilter;
 
@@ -2360,13 +2381,14 @@
       const btn = document.getElementById(`btn-pica-insp-status-${k}`);
       if (!btn) return;
       if (state.picaInspeksiFilter.status === k) {
-        btn.className = 'px-2.5 py-1 rounded-full font-extrabold text-[11px] bg-white text-slate-900 shadow-2xs cursor-pointer inline-flex items-center';
+        btn.className = 'flex-1 md:flex-none justify-center px-2.5 py-1 rounded-full font-extrabold text-[11px] bg-white text-slate-900 shadow-2xs cursor-pointer inline-flex items-center';
       } else {
         const clr = k === 'open' ? 'text-rose-700 hover:bg-rose-50' : (k === 'close' ? 'text-emerald-700 hover:bg-emerald-50' : 'text-slate-600 hover:bg-slate-200/60');
-        btn.className = `px-2.5 py-1 rounded-full font-bold text-[11px] ${clr} cursor-pointer inline-flex items-center`;
+        btn.className = `flex-1 md:flex-none justify-center px-2.5 py-1 rounded-full font-bold text-[11px] ${clr} cursor-pointer inline-flex items-center`;
       }
     });
     renderPicaInspeksiTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('pica-inspeksi');
   }
   window.setPicaInspeksiStatusFilter = setPicaInspeksiStatusFilter;
 
@@ -2381,6 +2403,7 @@
       _initialized: true
     };
     renderPicaInspeksiTable();
+    if (typeof updateFilterGroupVisualState === 'function') updateFilterGroupVisualState('pica-inspeksi');
   }
   window.onPicaInspeksiFilterChange = onPicaInspeksiFilterChange;
 
@@ -2447,17 +2470,17 @@
     const canClose = _isTrackRole() || _isAdminOp();
     let html = `
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+        <table class="w-full text-left text-[11px] md:text-xs">
+          <thead class="bg-slate-50 text-slate-500 uppercase text-[9.5px] md:text-[10px] font-bold border-b border-slate-200">
             <tr>
-              <th class="py-2.5 px-3">No ID</th>
-              <th class="py-2.5 px-3">Tanggal</th>
-              <th class="py-2.5 px-3">No &amp; Type Unit</th>
-              <th class="py-2.5 px-3">Cluster &amp; Lokasi</th>
-              <th class="py-2.5 px-3">Nama GL</th>
-              <th class="py-2.5 px-3">Area Temuan &amp; Keterangan</th>
-              <th class="py-2.5 px-3">Eviden Temuan</th>
-              <th class="py-2.5 px-3 text-center">Status / Aksi</th>
+              <th class="hidden md:table-cell py-2.5 px-3">No ID</th>
+              <th class="py-2 px-2 md:py-2.5 md:px-3"><span class="md:hidden">Tgl</span><span class="hidden md:inline">Tanggal</span></th>
+              <th class="py-2 px-2 md:py-2.5 md:px-3"><span class="md:hidden">No Unit</span><span class="hidden md:inline">No &amp; Type Unit</span></th>
+              <th class="py-2 px-2 md:py-2.5 md:px-3"><span class="md:hidden">Kluster</span><span class="hidden md:inline">Cluster &amp; Lokasi</span></th>
+              <th class="hidden md:table-cell py-2.5 px-3">Nama GL</th>
+              <th class="hidden md:table-cell py-2.5 px-3">Area Temuan &amp; Keterangan</th>
+              <th class="hidden md:table-cell py-2.5 px-3">Eviden Temuan</th>
+              <th class="py-2 px-2 md:py-2.5 md:px-3 text-center"><span class="md:hidden">Status</span><span class="hidden md:inline">Status / Aksi</span></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">`;
@@ -2467,6 +2490,7 @@
       const firstPhoto = items.flatMap(it => Array.isArray(it.photos) ? it.photos : []).find(Boolean) || '';
       const totalPhotos = items.reduce((acc, it) => acc + (Array.isArray(it.photos) ? it.photos.length : 0), 0);
       const isClosed = (String(p.status || 'open').toLowerCase() === 'close');
+      const maxRep = items.reduce((mx, it) => Math.max(mx, Number(it.repeat_count || 1)), 1);
 
       const itemsSummaryHtml = items.length > 0
         ? items.map(it => `<div class="mb-1 last:mb-0"><span class="font-extrabold text-rose-700">${_esc(it.area)}:</span> <span class="text-slate-700">${_esc(it.keterangan)}</span>${_renderRepeatBadge(it.repeat_count)}</div>`).join('')
@@ -2477,26 +2501,29 @@
         : `<button type="button" onclick="handlePicaInspeksiStatusClick('${_esc(p.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-extrabold text-[10px] tracking-wider uppercase shadow-2xs transition cursor-pointer" title="${canClose ? 'Klik untuk Close & Upload Eviden (Tim Track)' : 'Lihat Detail Temuan'}">OPEN</button>`;
 
       html += `
-        <tr class="hover:bg-slate-50/70 transition align-top">
-          <td class="py-2.5 px-3 font-mono text-[10px] font-bold text-slate-600">${_esc(p.id)}</td>
-          <td class="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${_esc(_formatDateId(p.tanggal))}<div class="text-[10px] text-slate-400">${_esc(p.waktu || '')}</div></td>
-          <td class="py-2.5 px-3">
-            <button type="button" onclick="openInspeksiDetailModalByPica('${_esc(p.id)}')" class="text-left group cursor-pointer">
-              <div class="font-extrabold text-slate-900 group-hover:text-emerald-700">${_esc(p.no_lambung)}</div>
-              <div class="text-[10px] text-slate-400">${_esc(p.type_unit || '')}</div>
+        <tr class="hover:bg-slate-50/70 transition align-middle md:align-top">
+          <td class="hidden md:table-cell py-2.5 px-3 font-mono text-[10px] font-bold text-slate-600">${_esc(p.id)}</td>
+          <td class="py-2 px-2 md:py-2.5 md:px-3 font-semibold text-slate-800 whitespace-nowrap">${_esc(_formatDateId(p.tanggal))}<div class="text-[9.5px] md:text-[10px] text-slate-400">${_esc(p.waktu || '')}</div></td>
+          <td class="py-2 px-2 md:py-2.5 md:px-3">
+            <button type="button" onclick="openInspeksiDetailModalByPica('${_esc(p.id)}')" class="text-left group cursor-pointer" title="Klik untuk lihat detail temuan &amp; foto">
+              <div class="font-extrabold text-emerald-700 md:text-slate-900 group-hover:text-emerald-700 underline md:no-underline">${_esc(p.no_lambung)}</div>
+              <div class="hidden md:block text-[10px] text-slate-400">${_esc(p.type_unit || '')}</div>
             </button>
           </td>
-          <td class="py-2.5 px-3"><div class="font-bold text-slate-800">KGU ${_esc(_normCluster(p.cluster))}</div><div class="text-[10px] text-slate-400">${_esc(p.lokasi || '-')}</div></td>
-          <td class="py-2.5 px-3 font-bold text-emerald-800">${_esc(p.gl_name || '-')}</td>
-          <td class="py-2.5 px-3 max-w-xs">${itemsSummaryHtml}</td>
-          <td class="py-2.5 px-3">
+          <td class="py-2 px-2 md:py-2.5 md:px-3"><div class="font-bold text-slate-800">KGU ${_esc(_normCluster(p.cluster))}</div><div class="hidden md:block text-[10px] text-slate-400">${_esc(p.lokasi || '-')}</div></td>
+          <td class="hidden md:table-cell py-2.5 px-3 font-bold text-emerald-800">${_esc(p.gl_name || '-')}</td>
+          <td class="hidden md:table-cell py-2.5 px-3 max-w-xs">${itemsSummaryHtml}</td>
+          <td class="hidden md:table-cell py-2.5 px-3">
             ${firstPhoto ? `
               <button type="button" onclick="openInspeksiDetailModalByPica('${_esc(p.id)}')" class="inline-flex items-center gap-1.5 cursor-pointer group">
                 <img src="${_esc(firstPhoto)}" alt="Temuan" class="w-12 h-9 rounded-lg object-cover border border-slate-200 group-hover:scale-105 transition">
                 ${totalPhotos > 1 ? `<span class="text-[10px] font-bold text-slate-500">+${totalPhotos - 1}</span>` : ''}
               </button>` : '<span class="text-[10px] text-slate-400">-</span>'}
           </td>
-          <td class="py-2.5 px-3 text-center whitespace-nowrap">${actionBtn}</td>
+          <td class="py-2 px-2 md:py-2.5 md:px-3 text-center whitespace-nowrap">
+            ${actionBtn}
+            ${maxRep > 1 ? `<div class="md:hidden mt-1">${_renderRepeatBadge(maxRep)}</div>` : ''}
+          </td>
         </tr>`;
     });
 
@@ -2821,11 +2848,804 @@
   }
   window.exportPicaInspeksiExcel = exportPicaInspeksiExcel;
 
+  // --------------------------------------------------------------------------
+  // 13. DASHBOARD INSPEKSI UNIT COAL (SUB-TAB DASHBOARD: LT/WT | INSPEKSI)
+  // --------------------------------------------------------------------------
+  let _dashInspUnitChart = null;
+  let _dashInspTrendChart = null;
+  let _dashInspParetoChart = null;
+
+  function _ensureDashInspeksiFilter() {
+    _ensureInspeksiState();
+    if (!state.dashInspeksiFilter) {
+      state.dashInspeksiFilter = {
+        date: _getWeekRange(_todayStr()).startDate,
+        cluster: 'all',
+        trendMode: 'daily',
+        paretoMode: 'point'
+      };
+    }
+    if (!state.dashInspeksiFilter.date) state.dashInspeksiFilter.date = _getWeekRange(_todayStr()).startDate;
+    if (!state.dashInspeksiFilter.cluster) state.dashInspeksiFilter.cluster = 'all';
+    if (!state.dashInspeksiFilter.trendMode) state.dashInspeksiFilter.trendMode = 'daily';
+    if (!state.dashInspeksiFilter.paretoMode) state.dashInspeksiFilter.paretoMode = 'point';
+    return state.dashInspeksiFilter;
+  }
+
+  function _formatDashInspeksiWeekParts(dateStr) {
+    const range = _getWeekRange(dateStr || _todayStr());
+    const wNum = String(_getWeekLabel(range.startDate) || 'W-').replace(/^W/i, '');
+    const sParts = String(range.startDate || '').split('-');
+    const eParts = String(range.endDate || '').split('-');
+    const ddStart = sParts[2] || '';
+    const mmStart = sParts[1] || '';
+    const yyyyStart = sParts[0] || '';
+    const ddEnd = eParts[2] || '';
+    const mmEnd = eParts[1] || '';
+    const yyyyEnd = eParts[0] || '';
+    const rangeText = (yyyyStart && yyyyStart === yyyyEnd)
+      ? `${ddStart}/${mmStart} – ${ddEnd}/${mmEnd}/${yyyyEnd}`
+      : `${ddStart}/${mmStart}/${yyyyStart} – ${ddEnd}/${mmEnd}/${yyyyEnd}`;
+    return { range, wNum, rangeText };
+  }
+
+  function _formatDashInspeksiWeekOption(startDateStr) {
+    const { wNum, rangeText } = _formatDashInspeksiWeekParts(startDateStr);
+    return `Week ${wNum} (${rangeText})`;
+  }
+
+  function _getAvailableDashInspeksiWeeks() {
+    _ensureInspeksiState();
+    const weekStarts = new Set();
+    const addDate = (raw) => {
+      const clean = String(raw || '').split('T')[0].trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return;
+      const ws = _getWeekRange(clean).startDate;
+      if (ws && /^\d{4}-\d{2}-\d{2}$/.test(ws)) weekStarts.add(ws);
+    };
+
+    (state.inspeksiSchedules || []).forEach(s => {
+      if (!s) return;
+      addDate(s.week_start || s.tanggal);
+    });
+    (state.inspeksiHistory || []).forEach(h => {
+      if (!h) return;
+      addDate(h.week_start || h.tanggal_eksekusi);
+    });
+    (state.inspeksiPica || []).forEach(p => {
+      if (!p) return;
+      addDate(p.tanggal);
+      if (Array.isArray(p.temuan_items)) {
+        p.temuan_items.forEach(it => {
+          if (it && Array.isArray(it.repeat_logs)) {
+            it.repeat_logs.forEach(l => addDate(l?.tanggal));
+          }
+        });
+      }
+    });
+
+    if (weekStarts.size === 0) {
+      weekStarts.add(_getWeekRange(_todayStr()).startDate);
+    }
+    return Array.from(weekStarts).filter(Boolean).sort((a, b) => b.localeCompare(a));
+  }
+
+  function _populateDashInspeksiWeekSelect(selectedDateStr) {
+    const sel = document.getElementById('dash-insp-filter-week');
+    const sorted = _getAvailableDashInspeksiWeeks();
+    const selectedStart = _getWeekRange(selectedDateStr || _todayStr()).startDate;
+    const effectiveStart = sorted.includes(selectedStart) ? selectedStart : (sorted[0] || selectedStart);
+    if (!sel) return effectiveStart;
+
+    const key = sorted.join('|');
+    if (sel.dataset.weekKeys !== key) {
+      sel.innerHTML = sorted
+        .map(ws => `<option value="${_esc(ws)}">${_esc(_formatDashInspeksiWeekOption(ws))}</option>`)
+        .join('');
+      sel.dataset.weekKeys = key;
+    }
+    sel.value = effectiveStart;
+    return effectiveStart;
+  }
+
+  function _formatParetoPointLabel(areaName) {
+    const k = _normAreaKeyRaw(areaName);
+    if (k === 'ENGINE ROOM') return 'Kebersihan Engine Room';
+    if (k === 'HYDRAULIC PUMP ROOM') return 'Kebersihan Hydraulic Pump Room';
+    if (k === 'BATTERY ROOM') return 'Kebersihan Battery Room';
+    if (k === 'AREA CONTROL VALVE' || k === 'CONTROL VALVE') return 'Kebersihan Area Control Valve';
+    if (k === 'BOTTOM GUARD') return 'Bottom Guard';
+    const raw = String(areaName || '').trim();
+    if (!raw) return 'Lainnya';
+    return raw.toLowerCase().replace(/\b[a-z]/g, ch => ch.toUpperCase());
+  }
+
+  function switchDashboardSubtab(sub) {
+    const role = String(state.currentUser?.role || '').toLowerCase().trim();
+    const canInsp = ['admin', 'planner', 'gl', 'group_leader'].includes(role);
+    const target = (sub === 'inspeksi' && canInsp) ? 'inspeksi' : 'ltwt';
+    state.activeDashboardSubtab = target;
+
+    const adminDash = document.getElementById('admin-dashboard-container');
+    const inspDash = document.getElementById('inspeksi-dashboard-container');
+    const btnLt = document.getElementById('btn-dash-sub-ltwt');
+    const btnInsp = document.getElementById('btn-dash-sub-inspeksi');
+
+    if (btnLt && btnInsp) {
+      if (target === 'inspeksi') {
+        btnInsp.className = 'px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide bg-emerald-600 text-white shadow-2xs transition cursor-pointer';
+        btnLt.className = 'px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer';
+      } else {
+        btnLt.className = 'px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide bg-emerald-600 text-white shadow-2xs transition cursor-pointer';
+        btnInsp.className = 'px-4 py-1.5 rounded-xl text-xs font-extrabold tracking-wide text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer';
+      }
+    }
+
+    if (target === 'inspeksi') {
+      if (adminDash) adminDash.classList.add('hidden');
+      if (inspDash) inspDash.classList.remove('hidden');
+      renderInspeksiDashboard();
+      loadInspeksiDataFromSupabase(false).then(changed => {
+        if (changed && state.activeTab === 'dashboard' && state.activeDashboardSubtab === 'inspeksi') {
+          renderInspeksiDashboard();
+        }
+      });
+    } else {
+      if (inspDash) inspDash.classList.add('hidden');
+      if (adminDash && (typeof isExecutiveDashboardRole !== 'function' || isExecutiveDashboardRole(state.currentUser?.role))) {
+        adminDash.classList.remove('hidden');
+      }
+      if (typeof refreshDashboardData === 'function') refreshDashboardData();
+    }
+  }
+  window.switchDashboardSubtab = switchDashboardSubtab;
+
+  function shiftDashInspeksiWeek(dir) {
+    const f = _ensureDashInspeksiFilter();
+    const sorted = _getAvailableDashInspeksiWeeks();
+    if (sorted.length === 0) return;
+    const sel = document.getElementById('dash-insp-filter-week');
+    const cur = (sel && sel.value) || f.date || sorted[0];
+    const idx = sorted.indexOf(cur);
+    const baseIdx = idx >= 0 ? idx : 0;
+    const nextIdx = (Number(dir || 0) < 0)
+      ? Math.min(sorted.length - 1, baseIdx + 1)
+      : Math.max(0, baseIdx - 1);
+    f.date = sorted[nextIdx];
+    renderInspeksiDashboard();
+  }
+  window.shiftDashInspeksiWeek = shiftDashInspeksiWeek;
+
+  function resetDashInspeksiFilter() {
+    const f = _ensureDashInspeksiFilter();
+    const sorted = _getAvailableDashInspeksiWeeks();
+    const todayStart = _getWeekRange(_todayStr()).startDate;
+    f.date = sorted.includes(todayStart) ? todayStart : (sorted[0] || todayStart);
+    f.cluster = 'all';
+    const cEl = document.getElementById('dash-insp-filter-cluster');
+    if (cEl) cEl.value = 'all';
+    renderInspeksiDashboard();
+  }
+  window.resetDashInspeksiFilter = resetDashInspeksiFilter;
+
+  function onDashInspeksiFilterChange() {
+    const f = _ensureDashInspeksiFilter();
+    const wEl = document.getElementById('dash-insp-filter-week');
+    const cEl = document.getElementById('dash-insp-filter-cluster');
+    if (wEl && wEl.value) f.date = _getWeekRange(wEl.value).startDate;
+    if (cEl) f.cluster = cEl.value || 'all';
+    renderInspeksiDashboard();
+  }
+  window.onDashInspeksiFilterChange = onDashInspeksiFilterChange;
+
+  function setDashInspeksiTrendMode(mode) {
+    const f = _ensureDashInspeksiFilter();
+    f.trendMode = ['daily', 'weekly', 'monthly'].includes(mode) ? mode : 'daily';
+    ['daily', 'weekly', 'monthly'].forEach(k => {
+      const b = document.getElementById(`btn-dash-insp-trend-${k}`);
+      if (!b) return;
+      b.className = (f.trendMode === k)
+        ? 'px-3 py-1 rounded-lg font-extrabold text-[11px] bg-white text-emerald-700 shadow-2xs transition cursor-pointer'
+        : 'px-3 py-1 rounded-lg font-bold text-[11px] text-slate-600 hover:text-slate-900 transition cursor-pointer';
+    });
+    renderInspeksiDashboard();
+  }
+  window.setDashInspeksiTrendMode = setDashInspeksiTrendMode;
+
+  function setDashInspeksiParetoMode(mode) {
+    const f = _ensureDashInspeksiFilter();
+    f.paretoMode = (mode === 'unit') ? 'unit' : 'point';
+    ['point', 'unit'].forEach(k => {
+      const b = document.getElementById(`btn-dash-insp-pareto-${k}`);
+      if (!b) return;
+      b.className = (f.paretoMode === k)
+        ? 'px-3 py-1 rounded-lg font-extrabold text-[11px] bg-white text-emerald-700 shadow-2xs transition cursor-pointer'
+        : 'px-3 py-1 rounded-lg font-bold text-[11px] text-slate-600 hover:text-slate-900 transition cursor-pointer';
+    });
+    const subEl = document.getElementById('dash-insp-pareto-subtitle');
+    if (subEl) {
+      subEl.textContent = (f.paretoMode === 'unit')
+        ? 'Distribusi temuan BAD dan persentase kumulatif per No Unit Coal'
+        : 'Distribusi temuan BAD dan persentase kumulatif per poin inspeksi';
+    }
+    renderInspeksiDashboard();
+  }
+  window.setDashInspeksiParetoMode = setDashInspeksiParetoMode;
+
+  function _inDateRange(dateStr, startStr, endStr) {
+    const d = String(dateStr || '').split('T')[0];
+    return Boolean(d && d >= startStr && d <= endStr);
+  }
+
+  function _collectPicaFindingsEntries(picaList) {
+    const entries = [];
+    (picaList || []).forEach(pica => {
+      if (!pica) return;
+      const stRaw = String(pica.status || 'open').toLowerCase().trim();
+      const st = (stRaw === 'close') ? 'close' : ((stRaw === 'proses' || stRaw === 'in_progress') ? 'proses' : 'open');
+      const items = Array.isArray(pica.temuan_items) ? pica.temuan_items : [];
+      if (items.length > 0) {
+        items.forEach(it => {
+          const count = Math.max(1, Number(it.repeat_count || 1));
+          entries.push({
+            unit: String(pica.no_lambung || '-').trim().toUpperCase(),
+            point: _formatParetoPointLabel(it.area),
+            status: st,
+            count
+          });
+        });
+      } else {
+        entries.push({
+          unit: String(pica.no_lambung || '-').trim().toUpperCase(),
+          point: 'Lainnya',
+          status: st,
+          count: Math.max(1, Number(pica.temuan_count || 1))
+        });
+      }
+    });
+    return entries;
+  }
+
+  function _renderDashInspUnitsChart(unitRows) {
+    const canvas = document.getElementById('chart-dash-insp-units');
+    if (!canvas || typeof Chart === 'undefined' || !canvas.getContext) return;
+    if (_dashInspUnitChart) { _dashInspUnitChart.destroy(); _dashInspUnitChart = null; }
+
+    const labels = unitRows.map(u => u.noLambung);
+    const values = unitRows.map(u => u.pct);
+    const bgColors = unitRows.map(u => u.pct >= 95 ? '#10B981' : '#EF4444');
+
+    const target95Plugin = {
+      id: 'inspDashTarget95Line',
+      afterDatasetsDraw(chart) {
+        const yScale = chart.scales && chart.scales.y;
+        const area = chart.chartArea;
+        if (!yScale || !area) return;
+        const yPos = yScale.getPixelForValue(95);
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 1.6;
+        ctx.moveTo(area.left, yPos);
+        ctx.lineTo(area.right, yPos);
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    _dashInspUnitChart = new Chart(canvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Ketercapaian (%)',
+          data: values,
+          backgroundColor: bgColors,
+          borderRadius: 999,
+          borderSkipped: false,
+          maxBarThickness: 18,
+          minBarLength: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 250 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label(ctx) {
+                const row = unitRows[ctx.dataIndex];
+                if (!row) return `${ctx.parsed.y}%`;
+                return `${row.noLambung}: ${row.pct}% (${row.ach}/${row.total} job • ${row.statusText})`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { font: { size: 10, weight: '700' }, color: '#334155', maxRotation: 40, minRotation: 0 }
+          },
+          y: {
+            min: 0,
+            max: 100,
+            ticks: {
+              stepSize: 10,
+              callback: v => `${v}%`,
+              font: { size: 10, weight: '600' },
+              color: '#64748B'
+            },
+            grid: { color: '#F1F5F9' }
+          }
+        }
+      },
+      plugins: [target95Plugin]
+    });
+  }
+
+  function _renderDashInspTrendChart(refDateStr, clusterFilter, trendMode) {
+    const canvas = document.getElementById('chart-dash-insp-trend');
+    if (!canvas || typeof Chart === 'undefined' || !canvas.getContext) return;
+    if (_dashInspTrendChart) { _dashInspTrendChart.destroy(); _dashInspTrendChart = null; }
+
+    const clLow = String(clusterFilter || 'all').toLowerCase();
+    const matchCl = row => clLow === 'all' || _normCluster(row.cluster).toLowerCase() === clLow;
+    const histAch = (state.inspeksiHistory || []).filter(h => h && matchCl(h) && String(h.status_final || '').toUpperCase() === 'ACHIEVED');
+    const picaAll = (state.inspeksiPica || []).filter(p => p && matchCl(p));
+
+    const buckets = [];
+    const curRange = _getWeekRange(refDateStr || _todayStr());
+
+    if (trendMode === 'weekly') {
+      for (let off = -7; off <= 0; off++) {
+        const ws = _addDays(curRange.startDate, off * 7);
+        const we = _addDays(ws, 6);
+        buckets.push({ label: _getWeekLabel(ws), start: ws, end: we });
+      }
+    } else if (trendMode === 'monthly') {
+      const endDate = new Date(`${curRange.endDate}T12:00:00`);
+      const mShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      for (let off = -5; off <= 0; off++) {
+        const d = new Date(endDate.getFullYear(), endDate.getMonth() + off, 1);
+        const y = d.getFullYear();
+        const m = d.getMonth();
+        const start = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+        const lastDay = new Date(y, m + 1, 0).getDate();
+        const end = `${y}-${String(m + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        buckets.push({ label: `${mShort[m]} ${String(y).slice(-2)}`, start, end });
+      }
+    } else {
+      const dayShort = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+      for (let i = 0; i < 7; i++) {
+        const ds = _addDays(curRange.startDate, i);
+        const p = ds.split('-');
+        buckets.push({ label: `${dayShort[i]} ${p[2]}/${p[1]}`, start: ds, end: ds });
+      }
+    }
+
+    const inspSeries = [];
+    const temuanSeries = [];
+    const closeSeries = [];
+
+    buckets.forEach(b => {
+      const inspCnt = histAch.filter(h => _inDateRange(h.tanggal_eksekusi, b.start, b.end)).length;
+      let temCnt = 0;
+      let clsCnt = 0;
+
+      picaAll.forEach(p => {
+        const items = Array.isArray(p.temuan_items) ? p.temuan_items : [];
+        const baseTglMatch = _inDateRange(p.tanggal, b.start, b.end);
+        const closeDate = String(p.closed_at || p.tanggal || '').split('T')[0];
+        const closeMatch = String(p.status || '').toLowerCase() === 'close' && _inDateRange(closeDate, b.start, b.end);
+
+        if (items.length > 0) {
+          items.forEach(it => {
+            if (baseTglMatch) temCnt += 1;
+            if (Array.isArray(it.repeat_logs)) {
+              it.repeat_logs.forEach(lg => {
+                if (_inDateRange(lg?.tanggal, b.start, b.end)) temCnt += 1;
+              });
+            }
+            if (closeMatch) clsCnt += Math.max(1, Number(it.repeat_count || 1));
+          });
+        } else {
+          const tc = Math.max(1, Number(p.temuan_count || 1));
+          if (baseTglMatch) temCnt += tc;
+          if (closeMatch) clsCnt += tc;
+        }
+      });
+
+      inspSeries.push(inspCnt);
+      temuanSeries.push(temCnt);
+      closeSeries.push(clsCnt);
+    });
+
+    _dashInspTrendChart = new Chart(canvas.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: buckets.map(b => b.label),
+        datasets: [
+          {
+            label: 'Inspeksi Unit',
+            data: inspSeries,
+            borderColor: '#2563EB',
+            backgroundColor: 'rgba(37, 99, 235, 0.12)',
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#2563EB',
+            tension: 0.32
+          },
+          {
+            label: 'Temuan',
+            data: temuanSeries,
+            borderColor: '#EF4444',
+            backgroundColor: 'rgba(239, 68, 68, 0.12)',
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#EF4444',
+            tension: 0.32
+          },
+          {
+            label: 'Temuan Close',
+            data: closeSeries,
+            borderColor: '#10B981',
+            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#10B981',
+            tension: 0.32
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 250 },
+        plugins: {
+          legend: { display: false },
+          tooltip: { mode: 'index', intersect: false }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { font: { size: 10, weight: '600' }, color: '#64748B' }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { precision: 0, font: { size: 10, weight: '600' }, color: '#64748B' },
+            grid: { color: '#F1F5F9' }
+          }
+        }
+      }
+    });
+  }
+
+  function _renderDashInspParetoChartAndTable(weekPicas, paretoMode) {
+    const entries = _collectPicaFindingsEntries(weekPicas);
+    const groups = new Map();
+
+    entries.forEach(e => {
+      const key = (paretoMode === 'unit') ? e.unit : e.point;
+      if (!groups.has(key)) {
+        groups.set(key, { label: key, temuan: 0, closed: 0, proses: 0, open: 0 });
+      }
+      const g = groups.get(key);
+      g.temuan += e.count;
+      if (e.status === 'close') g.closed += e.count;
+      else if (e.status === 'proses') g.proses += e.count;
+      else g.open += e.count;
+    });
+
+    const sorted = Array.from(groups.values()).sort((a, b) => b.temuan - a.temuan || a.label.localeCompare(b.label));
+    const grandTotal = sorted.reduce((sum, r) => sum + r.temuan, 0);
+    let running = 0;
+    sorted.forEach(r => {
+      running += r.temuan;
+      r.pencapaianPct = r.temuan > 0 ? Math.round((r.closed / r.temuan) * 100) : 0;
+      r.kumulatifPct = grandTotal > 0 ? Math.round((running / grandTotal) * 100) : 0;
+    });
+
+    // Render Chart Pareto (Bar + Garis Kumulatif %)
+    const canvas = document.getElementById('chart-dash-insp-pareto');
+    if (canvas && typeof Chart !== 'undefined' && canvas.getContext) {
+      if (_dashInspParetoChart) { _dashInspParetoChart.destroy(); _dashInspParetoChart = null; }
+      _dashInspParetoChart = new Chart(canvas.getContext('2d'), {
+        data: {
+          labels: sorted.length > 0 ? sorted.map(r => r.label) : ['Belum Ada Temuan'],
+          datasets: [
+            {
+              type: 'bar',
+              label: 'Jumlah Temuan',
+              data: sorted.length > 0 ? sorted.map(r => r.temuan) : [0],
+              backgroundColor: '#EF4444',
+              borderRadius: 6,
+              maxBarThickness: 36,
+              yAxisID: 'y'
+            },
+            {
+              type: 'line',
+              label: 'Kumulatif (%)',
+              data: sorted.length > 0 ? sorted.map(r => r.kumulatifPct) : [0],
+              borderColor: '#F59E0B',
+              backgroundColor: '#F59E0B',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              tension: 0.2,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 250 },
+          plugins: {
+            legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11, weight: '700' } } },
+            tooltip: { mode: 'index', intersect: false }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 10, weight: '700' }, color: '#334155' } },
+            y: {
+              type: 'linear',
+              position: 'left',
+              beginAtZero: true,
+              ticks: { precision: 0, font: { size: 10, weight: '600' }, color: '#64748B' },
+              grid: { color: '#F1F5F9' }
+            },
+            y1: {
+              type: 'linear',
+              position: 'right',
+              min: 0,
+              max: 100,
+              ticks: { callback: v => `${v}%`, font: { size: 10, weight: '600' }, color: '#D97706' },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    // Render Tabel Pareto (Persis Foto ke-3)
+    const tableEl = document.getElementById('dash-insp-pareto-table');
+    if (!tableEl) return;
+    const colLabel = (paretoMode === 'unit') ? 'Unit' : 'Point';
+    if (sorted.length === 0) {
+      tableEl.innerHTML = '<div class="py-6 text-center text-xs text-slate-400 italic border border-slate-200/80 rounded-xl">Belum ada temuan inspeksi pada periode ini.</div>';
+      return;
+    }
+
+    tableEl.innerHTML = `
+      <div class="rounded-xl border border-slate-200/80 overflow-hidden">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50/90 text-slate-500 font-bold border-b border-slate-200/80">
+            <tr>
+              <th class="py-2.5 px-3">${colLabel}</th>
+              <th class="py-2.5 px-3 text-right">Temuan</th>
+              <th class="py-2.5 px-3 text-right">Closed</th>
+              <th class="py-2.5 px-3 text-right">Proses</th>
+              <th class="py-2.5 px-3 text-right">Open</th>
+              <th class="py-2.5 px-3 text-right">Pencapaian</th>
+              <th class="py-2.5 px-3 text-right">Kumulatif</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-slate-800 font-medium">
+            ${sorted.map(r => `
+              <tr class="hover:bg-slate-50/70 transition">
+                <td class="py-2.5 px-3 font-semibold text-slate-800">${_esc(r.label)}</td>
+                <td class="py-2.5 px-3 text-right font-bold">${r.temuan}</td>
+                <td class="py-2.5 px-3 text-right">${r.closed}</td>
+                <td class="py-2.5 px-3 text-right">${r.proses}</td>
+                <td class="py-2.5 px-3 text-right">${r.open}</td>
+                <td class="py-2.5 px-3">
+                  <div class="flex items-center justify-end gap-2">
+                    <div class="w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div class="h-full rounded-full ${r.pencapaianPct >= 80 ? 'bg-emerald-500' : (r.pencapaianPct >= 40 ? 'bg-amber-500' : 'bg-rose-500')}" style="width:${r.pencapaianPct}%"></div>
+                    </div>
+                    <span class="font-bold text-slate-700 w-8 text-right">${r.pencapaianPct}%</span>
+                  </div>
+                </td>
+                <td class="py-2.5 px-3 text-right font-bold text-slate-700">${r.kumulatifPct}%</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderInspeksiDashboard() {
+    const f = _ensureDashInspeksiFilter();
+    const effectiveStart = _populateDashInspeksiWeekSelect(f.date);
+    if (effectiveStart) f.date = effectiveStart;
+    const cEl = document.getElementById('dash-insp-filter-cluster');
+    if (cEl && cEl.value !== f.cluster) cEl.value = f.cluster;
+
+    const { range, wNum, rangeText } = _formatDashInspeksiWeekParts(f.date || _todayStr());
+    const badgeEl = document.getElementById('dash-insp-week-badge');
+    if (badgeEl) {
+      badgeEl.textContent = `Week ${wNum} • ${rangeText}`;
+    }
+
+    const clLow = String(f.cluster || 'all').toLowerCase();
+    const matchCluster = row => clLow === 'all' || _normCluster(row.cluster).toLowerCase() === clLow;
+
+    const weekSchedules = (state.inspeksiSchedules || []).filter(s => {
+      if (!s || !matchCluster(s)) return false;
+      const ws = String(s.week_start || '').split('T')[0];
+      return (ws && ws === range.startDate) || _inDateRange(s.tanggal, range.startDate, range.endDate);
+    });
+    const weekHistories = (state.inspeksiHistory || []).filter(h => {
+      if (!h || !matchCluster(h)) return false;
+      const ws = String(h.week_start || '').split('T')[0];
+      return (ws && ws === range.startDate) || _inDateRange(h.tanggal_eksekusi, range.startDate, range.endDate);
+    });
+    const weekPicas = (state.inspeksiPica || []).filter(p => {
+      if (!p || !matchCluster(p)) return false;
+      if (_inDateRange(p.tanggal, range.startDate, range.endDate)) return true;
+      if (String(p.status || 'open').toLowerCase() === 'open') {
+        const items = Array.isArray(p.temuan_items) ? p.temuan_items : [];
+        return items.some(it => Array.isArray(it.repeat_logs) && it.repeat_logs.some(l => _inDateRange(l?.tanggal, range.startDate, range.endDate)));
+      }
+      return false;
+    });
+
+    // Hitung KPI
+    const schedAch = weekSchedules.filter(s => String(s.status || '').toLowerCase() === 'ach').length;
+    const schedNonAch = weekSchedules.filter(s => String(s.status || '').toLowerCase() === 'non_ach').length;
+    const schedPending = weekSchedules.filter(s => !s.status || String(s.status || '').toLowerCase() === 'scheduled').length;
+    const histAch = weekHistories.filter(h => String(h.status_final || '').toUpperCase() === 'ACHIEVED').length;
+    const histNonAch = weekHistories.filter(h => String(h.status_final || '').toUpperCase() === 'NON_ACH').length;
+
+    const totalAch = Math.max(schedAch, histAch);
+    const totalNonAch = Math.max(schedNonAch, histNonAch);
+    const totalJob = Math.max(weekSchedules.length, totalAch + totalNonAch);
+    const achPctNum = totalJob > 0 ? Math.round((totalAch / totalJob) * 100) : 0;
+    const nonAchPctNum = totalJob > 0 ? Math.round((totalNonAch / totalJob) * 100) : 0;
+
+    const picaEntries = _collectPicaFindingsEntries(weekPicas);
+    const totalTemuan = picaEntries.reduce((sum, e) => sum + e.count, 0);
+    const totalClosed = picaEntries.filter(e => e.status === 'close').reduce((sum, e) => sum + e.count, 0);
+    const totalOpen = picaEntries.filter(e => e.status !== 'close').reduce((sum, e) => sum + e.count, 0);
+    const closedPctNum = totalTemuan > 0 ? Math.round((totalClosed / totalTemuan) * 100) : 0;
+
+    const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+    setT('dash-insp-kpi-total', totalJob);
+    setT('dash-insp-kpi-total-sub', `${getEligibleCoalUnitsForInspeksi().filter(u => clLow === 'all' || _normCluster(u.cluster).toLowerCase() === clLow).length} Unit Coal`);
+    setT('dash-insp-kpi-ach', totalAch);
+    setT('dash-insp-kpi-ach-pct', `${achPctNum}%`);
+    setT('dash-insp-kpi-nonach', totalNonAch);
+    setT('dash-insp-kpi-nonach-pct', `${nonAchPctNum}%`);
+    setT('dash-insp-kpi-pending-sub', `${schedPending} Terjadwal`);
+    setT('dash-insp-kpi-temuan', totalTemuan);
+    setT('dash-insp-kpi-temuan-open-sub', `${totalOpen} Open`);
+    setT('dash-insp-kpi-closed', totalClosed);
+    setT('dash-insp-kpi-closed-pct', `${closedPctNum}% Close`);
+
+    // Diagram Batang Unit Coal (Foto ke-2)
+    const eligibleUnits = getEligibleCoalUnitsForInspeksi().filter(u => clLow === 'all' || _normCluster(u.cluster).toLowerCase() === clLow);
+    const unitMap = new Map();
+    eligibleUnits.forEach(u => unitMap.set(u.noLambung, { noLambung: u.noLambung, total: 0, ach: 0 }));
+    weekSchedules.forEach(s => {
+      const no = String(s.no_lambung || '').trim().toUpperCase();
+      if (!no) return;
+      if (!unitMap.has(no)) unitMap.set(no, { noLambung: no, total: 0, ach: 0 });
+      const u = unitMap.get(no);
+      u.total += 1;
+      if (String(s.status || '').toLowerCase() === 'ach') u.ach += 1;
+    });
+    weekHistories.forEach(h => {
+      const no = String(h.no_lambung || '').trim().toUpperCase();
+      if (!no) return;
+      if (!unitMap.has(no)) unitMap.set(no, { noLambung: no, total: 0, ach: 0 });
+      const u = unitMap.get(no);
+      if (u.total === 0) u.total = 1;
+      if (String(h.status_final || '').toUpperCase() === 'ACHIEVED' && u.ach === 0) u.ach = 1;
+    });
+    const unitRows = Array.from(unitMap.values()).sort((a, b) => a.noLambung.localeCompare(b.noLambung, 'en', { numeric: true })).map(u => {
+      const pct = u.total > 0 ? Math.min(100, Math.round((u.ach / u.total) * 100)) : 0;
+      const statusText = u.ach > 0 ? 'Selesai (ACH)' : (u.total > 0 ? 'Belum Selesai' : 'Belum Dijadwalkan');
+      return { ...u, pct, statusText };
+    });
+
+    const achRateStr = totalJob > 0 ? ((totalAch / totalJob) * 100).toFixed(1) : '0.0';
+    const rateEl = document.getElementById('dash-insp-unit-ach-rate');
+    const rateBadgeEl = document.getElementById('dash-insp-unit-ach-badge');
+    const isTargetMet = Number(achRateStr) >= 95;
+    if (rateEl) {
+      rateEl.textContent = `${achRateStr}%`;
+      rateEl.className = `text-xl font-black ${isTargetMet ? 'text-emerald-700' : 'text-rose-600'}`;
+    }
+    if (rateBadgeEl) {
+      rateBadgeEl.textContent = isTargetMet ? 'Tercapai (>=95%)' : 'Di Bawah Target (<95%)';
+      rateBadgeEl.className = isTargetMet
+        ? 'px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
+    }
+    _renderDashInspUnitsChart(unitRows);
+
+    // Kepatuhan GL (%)
+    const glMap = new Map();
+    getAvailableGlUsers().forEach(g => {
+      const nm = String(g.nama || '').trim().toUpperCase();
+      if (nm) glMap.set(nm, { nama: g.nama, total: 0, ach: 0 });
+    });
+    const seenSchedKeys = new Set();
+    weekSchedules.forEach(s => {
+      const gl = String(s.gl_name || '').trim();
+      if (!gl) return;
+      const key = gl.toUpperCase();
+      if (!glMap.has(key)) glMap.set(key, { nama: gl, total: 0, ach: 0 });
+      const row = glMap.get(key);
+      row.total += 1;
+      if (String(s.status || '').toLowerCase() === 'ach') row.ach += 1;
+      seenSchedKeys.add(`${key}|${String(s.no_lambung || '').toUpperCase()}`);
+    });
+    weekHistories.forEach(h => {
+      const gl = String(h.gl_name || '').trim();
+      if (!gl) return;
+      const key = gl.toUpperCase();
+      const uk = `${key}|${String(h.no_lambung || '').toUpperCase()}`;
+      if (seenSchedKeys.has(uk)) return;
+      if (!glMap.has(key)) glMap.set(key, { nama: gl, total: 0, ach: 0 });
+      const row = glMap.get(key);
+      row.total += 1;
+      if (String(h.status_final || '').toUpperCase() === 'ACHIEVED') row.ach += 1;
+    });
+
+    const glList = Array.from(glMap.values()).map(g => ({
+      ...g,
+      pct: g.total > 0 ? Math.round((g.ach / g.total) * 100) : 0
+    })).sort((a, b) => {
+      if ((a.total > 0) !== (b.total > 0)) return a.total > 0 ? -1 : 1;
+      if (b.pct !== a.pct) return b.pct - a.pct;
+      if (b.ach !== a.ach) return b.ach - a.ach;
+      return a.nama.localeCompare(b.nama);
+    });
+
+    const glEl = document.getElementById('dash-insp-gl-compliance-list');
+    if (glEl) {
+      if (glList.length === 0) {
+        glEl.innerHTML = '<div class="py-8 text-center text-xs text-slate-400 italic">Belum ada data GL.</div>';
+      } else {
+        glEl.innerHTML = glList.map((g, idx) => {
+          const badgeCls = g.total === 0
+            ? 'bg-slate-100 text-slate-500 border-slate-200'
+            : (g.pct >= 95 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (g.pct >= 50 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200'));
+          const barCls = g.pct >= 95 ? 'bg-emerald-500' : (g.pct >= 50 ? 'bg-amber-500' : 'bg-rose-500');
+          return `
+            <div class="p-2.5 rounded-xl border border-slate-100 bg-slate-50/70 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-[10px] font-mono font-bold text-slate-400">#${idx + 1}</span>
+                  <span class="font-extrabold text-slate-800 truncate">${_esc(g.nama)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-[10.5px] font-bold text-slate-500">${g.ach}/${g.total} Job</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}">${g.pct}%</span>
+                </div>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                <div class="h-full rounded-full ${g.total > 0 ? barCls : 'bg-slate-300'}" style="width:${g.pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    // Trend Chart (Daily / Weekly / Monthly) & Pareto Chart + Table
+    _renderDashInspTrendChart(f.date, f.cluster, f.trendMode);
+    _renderDashInspParetoChartAndTable(weekPicas, f.paretoMode);
+  }
+  window.renderInspeksiDashboard = renderInspeksiDashboard;
+
   function renderInspeksiTabByKey(tabKey) {
     loadInspeksiLocalCache();
     if (tabKey === 'inspeksi') renderInspeksiScheduleTable();
     else if (tabKey === 'riwayat-inspeksi') renderRiwayatInspeksiTable();
     else if (tabKey === 'pica-inspeksi') renderPicaInspeksiTable();
+    else if (tabKey === 'dashboard' && state.activeDashboardSubtab === 'inspeksi') renderInspeksiDashboard();
   }
   window.renderInspeksiTabByKey = renderInspeksiTabByKey;
 
