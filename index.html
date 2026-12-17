@@ -2301,19 +2301,24 @@
           <div id="inspeksi-dashboard-container" class="hidden space-y-4 md:space-y-5">
 
             <!-- Header Filter Per Week -->
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 select-none">
+            <div
+              class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 select-none">
               <div class="flex items-center space-x-2 min-w-0">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                <span class="text-xs font-black text-slate-800 tracking-tight truncate">Dashboard Inspeksi Unit Coal</span>
+                <span class="text-xs font-black text-slate-800 tracking-tight truncate">Dashboard Inspeksi Unit
+                  Coal</span>
                 <span id="dash-insp-week-badge"
-                  class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70 font-mono shrink-0">Week Aktif</span>
+                  class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70 font-mono shrink-0">Week
+                  Aktif</span>
               </div>
 
               <div class="flex flex-wrap items-center gap-2 text-xs">
-                <div class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-full px-2 py-1 max-w-full">
+                <div
+                  class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-full px-2 py-1 max-w-full">
                   <button type="button" onclick="shiftDashInspeksiWeek(-1)" title="Week Sebelumnya"
                     class="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer shrink-0">&lsaquo;</button>
-                  <select id="dash-insp-filter-week" onchange="onDashInspeksiFilterChange()" aria-label="Filter Week Dashboard Inspeksi"
+                  <select id="dash-insp-filter-week" onchange="onDashInspeksiFilterChange()"
+                    aria-label="Filter Week Dashboard Inspeksi"
                     class="bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none px-1 cursor-pointer max-w-full">
                   </select>
                   <button type="button" onclick="shiftDashInspeksiWeek(1)" title="Week Berikutnya"
@@ -2325,7 +2330,8 @@
                   title="Reset ke Week Hari Ini" aria-label="Reset Filter Week Dashboard Inspeksi">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                    </path>
                   </svg>
                 </button>
 
@@ -2353,7 +2359,8 @@
                 <div class="text-[10px] font-extrabold text-emerald-600 uppercase tracking-wider">Total Job ACH</div>
                 <div class="mt-1.5 flex items-baseline gap-2">
                   <span id="dash-insp-kpi-ach" class="text-2xl font-black text-emerald-600">0</span>
-                  <span id="dash-insp-kpi-ach-pct" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">0%</span>
+                  <span id="dash-insp-kpi-ach-pct"
+                    class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">0%</span>
                 </div>
               </div>
 
@@ -2361,46 +2368,61 @@
                 <div class="text-[10px] font-extrabold text-rose-600 uppercase tracking-wider">Total Job NON-ACH</div>
                 <div class="mt-1.5 flex items-baseline gap-2 flex-wrap">
                   <span id="dash-insp-kpi-nonach" class="text-2xl font-black text-rose-600">0</span>
-                  <span id="dash-insp-kpi-nonach-pct" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">0%</span>
+                  <span id="dash-insp-kpi-nonach-pct"
+                    class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">0%</span>
                 </div>
-                <div id="dash-insp-kpi-pending-sub" class="text-[10px] font-semibold text-slate-400 mt-0.5">0 Terjadwal</div>
+                <div id="dash-insp-kpi-pending-sub" class="text-[10px] font-semibold text-slate-400 mt-0.5">0 Terjadwal
+                </div>
               </div>
 
               <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4">
                 <div class="text-[10px] font-extrabold text-amber-600 uppercase tracking-wider">Total Temuan</div>
                 <div class="mt-1.5 flex items-baseline gap-2 flex-wrap">
                   <span id="dash-insp-kpi-temuan" class="text-2xl font-black text-amber-600">0</span>
-                  <span id="dash-insp-kpi-temuan-open-sub" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">0 Open</span>
+                  <span id="dash-insp-kpi-temuan-open-sub"
+                    class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">0
+                    Open</span>
                 </div>
               </div>
 
-              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 col-span-2 sm:col-span-1">
-                <div class="text-[10px] font-extrabold text-blue-600 uppercase tracking-wider">Dikerjakan Tim Track</div>
+              <div
+                class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 col-span-2 sm:col-span-1">
+                <div class="text-[10px] font-extrabold text-blue-600 uppercase tracking-wider">Dikerjakan Tim Track
+                </div>
                 <div class="mt-1.5 flex items-baseline gap-2 flex-wrap">
                   <span id="dash-insp-kpi-closed" class="text-2xl font-black text-blue-600">0</span>
-                  <span id="dash-insp-kpi-closed-pct" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">0% Close</span>
+                  <span id="dash-insp-kpi-closed-pct"
+                    class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">0%
+                    Close</span>
                 </div>
               </div>
             </div>
 
             <!-- Baris 2: Diagram Batang Unit Dikerjakan (Kiri 8 Col) + Kepatuhan GL (Kanan 4 Col) -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col justify-between">
+              <div
+                class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col justify-between">
                 <div>
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 class="text-sm font-black text-slate-900">Monitoring Ketercapaian Inspeksi Per Unit Coal</h3>
-                      <p class="text-[11px] text-slate-500 mt-0.5">Status pengerjaan inspeksi unit coal terhadap target KPI 95%</p>
+                      <p class="text-[11px] text-slate-500 mt-0.5">Status pengerjaan inspeksi unit coal terhadap target
+                        KPI 95%</p>
                     </div>
                     <div class="flex items-center gap-3 text-[10.5px] font-bold">
-                      <span class="inline-flex items-center gap-1 text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Tercapai (&gt;=95%)</span>
-                      <span class="inline-flex items-center gap-1 text-rose-600"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Tidak Tercapai (&lt;95%)</span>
+                      <span class="inline-flex items-center gap-1 text-emerald-700"><span
+                          class="w-2 h-2 rounded-full bg-emerald-500"></span>Tercapai (&gt;=95%)</span>
+                      <span class="inline-flex items-center gap-1 text-rose-600"><span
+                          class="w-2 h-2 rounded-full bg-rose-500"></span>Tidak Tercapai (&lt;95%)</span>
                     </div>
                   </div>
                   <div class="mt-3 flex flex-wrap items-center gap-2">
-                    <span class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">ACHIEVEMENT RATE:</span>
+                    <span class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">ACHIEVEMENT
+                      RATE:</span>
                     <span id="dash-insp-unit-ach-rate" class="text-xl font-black text-emerald-700">0.0%</span>
-                    <span id="dash-insp-unit-ach-badge" class="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Di Bawah Target (&lt;95%)</span>
+                    <span id="dash-insp-unit-ach-badge"
+                      class="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Di
+                      Bawah Target (&lt;95%)</span>
                   </div>
                 </div>
                 <div class="relative h-72 w-full mt-3">
@@ -2408,31 +2430,38 @@
                 </div>
               </div>
 
-              <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col">
+              <div
+                class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col">
                 <div class="flex items-center justify-between gap-2 mb-3">
                   <div>
                     <h3 class="text-sm font-black text-slate-900">Kepatuhan Group Leader (GL)</h3>
                     <p class="text-[11px] text-slate-500 mt-0.5">Persentase kepatuhan meng-close-kan job inspeksi</p>
                   </div>
                 </div>
-                <div id="dash-insp-gl-compliance-list" style="max-height:310px;" class="overflow-y-auto space-y-2.5 pr-1 flex-1"></div>
+                <div id="dash-insp-gl-compliance-list" style="max-height:310px;"
+                  class="overflow-y-auto space-y-2.5 pr-1 flex-1"></div>
               </div>
             </div>
 
             <!-- Baris 3: PARETO TEMUAN (Kiri) + Diagram Trend Daily/Weekly/Monthly (Kanan) -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
               <!-- Kiri: PARETO TEMUAN -->
-              <div id="dash-insp-pareto-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col justify-between space-y-3">
+              <div id="dash-insp-pareto-card"
+                class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col justify-between space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h3 class="text-sm font-black text-slate-900 uppercase tracking-tight">PARETO TEMUAN</h3>
-                    <p id="dash-insp-pareto-subtitle" class="text-[11px] text-slate-500 mt-0.5">Distribusi temuan BAD dan persentase kumulatif per poin inspeksi</p>
+                    <p id="dash-insp-pareto-subtitle" class="text-[11px] text-slate-500 mt-0.5">Distribusi temuan BAD
+                      dan persentase kumulatif per poin inspeksi</p>
                   </div>
-                  <div class="inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 text-xs">
+                  <div
+                    class="inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 text-xs">
                     <button type="button" id="btn-dash-insp-pareto-point" onclick="setDashInspeksiParetoMode('point')"
-                      class="px-3 py-1 rounded-lg font-extrabold text-[11px] bg-white text-emerald-700 shadow-2xs transition cursor-pointer">Per Poin</button>
+                      class="px-3 py-1 rounded-lg font-extrabold text-[11px] bg-white text-emerald-700 shadow-2xs transition cursor-pointer">Per
+                      Poin</button>
                     <button type="button" id="btn-dash-insp-pareto-unit" onclick="setDashInspeksiParetoMode('unit')"
-                      class="px-3 py-1 rounded-lg font-bold text-[11px] text-slate-600 hover:text-slate-900 transition cursor-pointer">Per Unit</button>
+                      class="px-3 py-1 rounded-lg font-bold text-[11px] text-slate-600 hover:text-slate-900 transition cursor-pointer">Per
+                      Unit</button>
                   </div>
                 </div>
                 <div class="relative h-64 w-full">
@@ -2441,17 +2470,22 @@
               </div>
 
               <!-- Kanan: Trend Inspeksi & Penanganan Temuan -->
-              <div id="dash-insp-trend-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col justify-between space-y-3">
+              <div id="dash-insp-trend-card"
+                class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col justify-between space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h3 class="text-sm font-black text-slate-900">Trend Inspeksi &amp; Penanganan Temuan</h3>
                     <div class="flex flex-wrap items-center gap-3 mt-1 text-[11px] font-bold">
-                      <span class="inline-flex items-center gap-1.5 text-blue-600"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>Inspeksi Unit</span>
-                      <span class="inline-flex items-center gap-1.5 text-rose-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Temuan</span>
-                      <span class="inline-flex items-center gap-1.5 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Temuan Close</span>
+                      <span class="inline-flex items-center gap-1.5 text-blue-600"><span
+                          class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>Inspeksi Unit</span>
+                      <span class="inline-flex items-center gap-1.5 text-rose-600"><span
+                          class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Temuan</span>
+                      <span class="inline-flex items-center gap-1.5 text-emerald-700"><span
+                          class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Temuan Close</span>
                     </div>
                   </div>
-                  <div class="inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 text-xs">
+                  <div
+                    class="inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 text-xs">
                     <button type="button" id="btn-dash-insp-trend-daily" onclick="setDashInspeksiTrendMode('daily')"
                       class="px-3 py-1 rounded-lg font-extrabold text-[11px] bg-white text-emerald-700 shadow-2xs transition cursor-pointer">Daily</button>
                     <button type="button" id="btn-dash-insp-trend-weekly" onclick="setDashInspeksiTrendMode('weekly')"
@@ -2467,7 +2501,8 @@
             </div>
 
             <!-- Baris 4: Tabel Detail Pareto Temuan (Full-width di bawah kedua diagram) -->
-            <div id="dash-insp-pareto-table-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
+            <div id="dash-insp-pareto-table-card"
+              class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
               <div id="dash-insp-pareto-table" class="overflow-x-auto"></div>
             </div>
 
@@ -6065,54 +6100,51 @@
               </div>
             </div>
 
-            <!-- Lubetruck (Admin Mode HP -> pindah dari Bottom Bar ke Lainnya) -->
-            <div onclick="navigateTab('lt-schedule')"
-              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
-              <div
-                class="w-10 h-10 rounded-xl bg-amber-50 text-[#78350f] flex items-center justify-center border border-amber-100/80 shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"></path>
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h2">
-                  </path>
-                </svg>
-              </div>
-              <div>
-                <h4 class="text-xs font-black text-slate-900 leading-tight">Lubetruck</h4>
-              </div>
-            </div>
-
-            <!-- Water Truck (Admin Mode HP -> pindah dari Bottom Bar ke Lainnya) -->
-            <div onclick="navigateTab('wt-schedule')"
-              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
-              <div
-                class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100/80 shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"></path>
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h2">
-                  </path>
-                </svg>
-              </div>
-              <div>
-                <h4 class="text-xs font-black text-slate-900 leading-tight">Water Truck</h4>
-              </div>
-            </div>
-
-            <!-- Riwayat Selesai (Admin Mode HP -> pindah dari Bottom Bar ke Lainnya) -->
-            <div onclick="navigateTab('completed')"
+            <!-- Inspeksi Unit Coal (Admin/Planner Mode HP -> akses di Lainnya) -->
+            <div onclick="navigateTab('inspeksi')"
               class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
               <div
                 class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7l-2.5 2.5L9 13">
+                  </path>
                 </svg>
               </div>
               <div>
-                <h4 class="text-xs font-black text-slate-900 leading-tight">Riwayat Selesai</h4>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Inspeksi</h4>
+              </div>
+            </div>
+
+            <!-- Riwayat Inspeksi (Admin/Planner Mode HP -> akses di Lainnya) -->
+            <div onclick="navigateTab('riwayat-inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Riwayat Inspeksi</h4>
+              </div>
+            </div>
+
+            <!-- Log PICA Inspeksi (Admin/Planner Mode HP -> akses di Lainnya) -->
+            <div onclick="navigateTab('pica-inspeksi')"
+              class="bg-white hover:bg-slate-50 border border-slate-200/80 active:scale-[0.98] transition rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer space-y-3">
+              <div
+                class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100/80 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                  </path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-xs font-black text-slate-900 leading-tight">Log PICA Inspeksi</h4>
               </div>
             </div>
           </div>
@@ -7452,7 +7484,8 @@
         <!-- TAB 10: INSPEKSI UNIT COAL (GL Action / Admin & Planner Schedule & Plotting GL) -->
         <div id="tab-inspeksi" class="tab-pane hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200/80 p-2.5 sm:p-3.5 shadow-xs">
-            <div id="inspeksi-admin-controls" class="hidden flex-wrap items-center gap-2 mb-3 pb-2.5 border-b border-slate-100">
+            <div id="inspeksi-admin-controls"
+              class="hidden flex-wrap items-center gap-2 mb-3 pb-2.5 border-b border-slate-100">
               <button type="button" onclick="openInspeksiGenerateModal()"
                 class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -7492,7 +7525,8 @@
 
                 <div class="filter-field-wrap">
                   <span class="mob-filter-field-label hidden">Tanggal Jadwal</span>
-                  <div class="inline-flex w-full md:w-auto items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-xl px-1.5 py-1">
+                  <div
+                    class="inline-flex w-full md:w-auto items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-xl px-1.5 py-1">
                     <button type="button" onclick="shiftInspeksiDate(-1)" title="Mundur"
                       class="w-7 h-7 md:w-6 md:h-6 rounded-lg hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer">&lsaquo;</button>
                     <input type="date" id="inspeksi-filter-date" onchange="onInspeksiFilterChange()"
@@ -7531,10 +7565,10 @@
                         d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                     </svg>
                   </span>
-                  <input type="text" id="inspeksi-search-input" name="search_inspeksi_q" oninput="onInspeksiFilterChange()"
-                    autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                    data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')"
-                    placeholder="Cari unit / lokasi / GL..."
+                  <input type="text" id="inspeksi-search-input" name="search_inspeksi_q"
+                    oninput="onInspeksiFilterChange()" autocomplete="off" autocorrect="off" autocapitalize="off"
+                    spellcheck="false" data-lpignore="true" data-form-type="other" readonly
+                    onfocus="this.removeAttribute('readonly')" placeholder="Cari unit / lokasi / GL..."
                     class="w-full h-9 pl-9 pr-3 rounded-full md:rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none text-xs font-medium">
                 </div>
                 <button type="button" id="mob-filter-trigger-inspeksi" onclick="openMobileFilterDrawer('inspeksi')"
@@ -7577,16 +7611,15 @@
                         d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                     </svg>
                   </span>
-                  <input type="text" id="riwayat-inspeksi-search" name="search_riwayat_inspeksi_q" oninput="onRiwayatInspeksiFilterChange()"
-                    autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                    data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')"
-                    placeholder="Cari No ID / unit / GL..."
+                  <input type="text" id="riwayat-inspeksi-search" name="search_riwayat_inspeksi_q"
+                    oninput="onRiwayatInspeksiFilterChange()" autocomplete="off" autocorrect="off" autocapitalize="off"
+                    spellcheck="false" data-lpignore="true" data-form-type="other" readonly
+                    onfocus="this.removeAttribute('readonly')" placeholder="Cari No ID / unit / GL..."
                     class="w-full h-9 pl-9 pr-3 rounded-full border border-slate-200 bg-slate-50 focus:bg-white shadow-2xs hover:border-slate-300 focus:outline-none text-xs font-medium">
                 </div>
                 <button type="button" id="mob-filter-trigger-riwayat-inspeksi"
-                  onclick="openMobileFilterDrawer('riwayat-inspeksi')"
-                  title="Filter Riwayat Inspeksi" aria-label="Buka Filter Riwayat Inspeksi"
-                  class="mobile-filter-trigger-btn md:hidden shrink-0">
+                  onclick="openMobileFilterDrawer('riwayat-inspeksi')" title="Filter Riwayat Inspeksi"
+                  aria-label="Buka Filter Riwayat Inspeksi" class="mobile-filter-trigger-btn md:hidden shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                     stroke-linejoin="round" viewBox="0 0 24 24">
                     <line x1="5" y1="3" x2="5" y2="6"></line>
@@ -7683,16 +7716,15 @@
                         d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                     </svg>
                   </span>
-                  <input type="text" id="pica-inspeksi-search" name="search_pica_inspeksi_q" oninput="onPicaInspeksiFilterChange()"
-                    autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                    data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')"
-                    placeholder="Cari unit / area / GL..."
+                  <input type="text" id="pica-inspeksi-search" name="search_pica_inspeksi_q"
+                    oninput="onPicaInspeksiFilterChange()" autocomplete="off" autocorrect="off" autocapitalize="off"
+                    spellcheck="false" data-lpignore="true" data-form-type="other" readonly
+                    onfocus="this.removeAttribute('readonly')" placeholder="Cari unit / area / GL..."
                     class="w-full h-9 pl-9 pr-3 rounded-full border border-slate-200 bg-slate-50 focus:bg-white shadow-2xs hover:border-slate-300 focus:outline-none text-xs font-medium">
                 </div>
                 <button type="button" id="mob-filter-trigger-pica-inspeksi"
-                  onclick="openMobileFilterDrawer('pica-inspeksi')"
-                  title="Filter Log PICA Inspeksi" aria-label="Buka Filter Log PICA Inspeksi"
-                  class="mobile-filter-trigger-btn md:hidden shrink-0">
+                  onclick="openMobileFilterDrawer('pica-inspeksi')" title="Filter Log PICA Inspeksi"
+                  aria-label="Buka Filter Log PICA Inspeksi" class="mobile-filter-trigger-btn md:hidden shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                     stroke-linejoin="round" viewBox="0 0 24 24">
                     <line x1="5" y1="3" x2="5" y2="6"></line>
@@ -7749,7 +7781,8 @@
                 </div>
                 <div class="filter-field-wrap">
                   <span class="mob-filter-field-label hidden">Status Temuan</span>
-                  <div class="inline-flex w-full md:w-auto items-center justify-between md:justify-start rounded-full bg-slate-100 p-0.5 border border-slate-200/80">
+                  <div
+                    class="inline-flex w-full md:w-auto items-center justify-between md:justify-start rounded-full bg-slate-100 p-0.5 border border-slate-200/80">
                     <button type="button" id="btn-pica-insp-status-all" onclick="setPicaInspeksiStatusFilter('all')"
                       class="flex-1 md:flex-none justify-center px-2.5 py-1 rounded-full font-extrabold text-[11px] bg-white text-slate-900 shadow-2xs cursor-pointer inline-flex items-center">Semua</button>
                     <button type="button" id="btn-pica-insp-status-open" onclick="setPicaInspeksiStatusFilter('open')"
@@ -9322,8 +9355,8 @@
         </div>
         <div>
           <label class="block text-slate-700 mb-1">Anon Public Key</label>
-          <input type="password" id="cfg-supa-key" name="supa_cfg_key_noop" autocomplete="new-password"
-            readonly onfocus="this.removeAttribute('readonly')" placeholder="eyJhbGciOi..."
+          <input type="password" id="cfg-supa-key" name="supa_cfg_key_noop" autocomplete="new-password" readonly
+            onfocus="this.removeAttribute('readonly')" placeholder="eyJhbGciOi..."
             class="w-full px-3 py-2.5 rounded-xl border border-slate-200">
         </div>
         <div class="pt-2 flex items-center space-x-2">
@@ -11901,9 +11934,8 @@
         </div>
         <div>
           <span class="block text-[10px] text-slate-500 mb-0.5 font-medium">Kata Sandi Baru</span>
-          <input type="password" id="input-prof-new-pass" autocomplete="new-password"
-            placeholder="Minimal 4 karakter" required
-            class="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
+          <input type="password" id="input-prof-new-pass" autocomplete="new-password" placeholder="Minimal 4 karakter"
+            required class="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
         </div>
         <div>
           <span class="block text-[10px] text-slate-500 mb-0.5 font-medium">Konfirmasi Kata Sandi Baru</span>
@@ -13177,7 +13209,8 @@
       <div class="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs flex-1">
         <input type="hidden" id="inspeksi-ach-schedule-id">
         <!-- Badge Riwayat Inspeksi 3 Week Terakhir -->
-        <div id="inspeksi-ach-last3weeks" class="bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-2.5 space-y-1.5"></div>
+        <div id="inspeksi-ach-last3weeks"
+          class="bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-2.5 space-y-1.5"></div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
           <div>
             <span class="block text-[10px] font-bold text-slate-400 uppercase">Tanggal Eksekusi</span>

@@ -1905,21 +1905,23 @@ function renderAppForUser(user) {
     if (btnInputWt) btnInputWt.classList.add('hidden');
     if (btnDashJumpJadwal) btnDashJumpJadwal.classList.remove('hidden');
 
-    // Mobile Nav Admin/Planner: Beranda (1), Inspeksi (2), Riwayat Insp. (3), PICA Insp. (4), Lainnya (5)
+    // Mobile Nav Admin/Planner: Beranda (1), Lubetruck (2), Water Truck (3), Riwayat (4), Lainnya (5)
     if (mobDashboard) mobDashboard.style.order = '1';
-    if (mobInspeksi) mobInspeksi.style.order = '2';
-    if (mobRiwayatInspeksi) mobRiwayatInspeksi.style.order = '3';
-    if (mobPicaInspeksi) mobPicaInspeksi.style.order = '4';
+    if (mobLt) mobLt.style.order = '2';
+    if (mobWt) mobWt.style.order = '3';
+    if (mobMpComp) mobMpComp.style.order = '4';
     if (mobAdminMore) mobAdminMore.style.order = '5';
-    [mobLt, mobWt, mobMpComp, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
+    const mobCompLblAdmin = document.getElementById('mob-nav-comp-label');
+    if (mobCompLblAdmin) mobCompLblAdmin.textContent = 'Riwayat';
+    [mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
       if (el) el.style.order = '';
     });
     if (mobDashboard) mobDashboard.classList.remove('hidden');
-    if (mobInspeksi) mobInspeksi.classList.remove('hidden');
-    if (mobRiwayatInspeksi) mobRiwayatInspeksi.classList.remove('hidden');
-    if (mobPicaInspeksi) mobPicaInspeksi.classList.remove('hidden');
+    if (mobLt) mobLt.classList.remove('hidden');
+    if (mobWt) mobWt.classList.remove('hidden');
+    if (mobMpComp) mobMpComp.classList.remove('hidden');
     if (mobAdminMore) mobAdminMore.classList.remove('hidden');
-    [mobLt, mobWt, mobMpComp, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
+    [mobInspeksi, mobRiwayatInspeksi, mobPicaInspeksi, mobJobReq, mobAirCleaner, mobOrder, mobProfile, mobMpSched, mobMpUnsched, mobMpMore].forEach(el => {
       if (el) el.classList.add('hidden');
     });
 
@@ -4405,10 +4407,10 @@ function updateMobileNav(tabKey) {
     activeColorClass = 'text-slate-900';
   } else if (tabKey === 'lt-schedule') {
     const r = state.currentUser?.role;
-    if (isAdminOrPlanner(r) || r === 'gl') {
+    if (r === 'gl' || r === 'group_leader') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-[#78350f]';
-    } else if (r === 'basecontrol' || r === 'track' || r === 'cmc') {
+    } else if (isAdminOrPlanner(r) || r === 'basecontrol' || r === 'track' || r === 'cmc') {
       targetBtnId = 'mob-nav-lt';
       activeColorClass = 'text-[#78350f]';
     } else {
@@ -4417,10 +4419,10 @@ function updateMobileNav(tabKey) {
     }
   } else if (tabKey === 'wt-schedule') {
     const r = state.currentUser?.role;
-    if (isAdminOrPlanner(r) || r === 'gl') {
+    if (r === 'gl' || r === 'group_leader') {
       targetBtnId = 'mob-nav-admin-more';
       activeColorClass = 'text-blue-600';
-    } else if (r === 'basecontrol' || r === 'track' || r === 'cmc') {
+    } else if (isAdminOrPlanner(r) || r === 'basecontrol' || r === 'track' || r === 'cmc') {
       targetBtnId = 'mob-nav-wt';
       activeColorClass = 'text-blue-600';
     } else {
@@ -4440,7 +4442,7 @@ function updateMobileNav(tabKey) {
     activeColorClass = 'text-amber-600';
   } else if (tabKey === 'completed') {
     const r = state.currentUser?.role;
-    targetBtnId = (isAdminOrPlanner(r) || r === 'gl') ? 'mob-nav-admin-more' : 'mob-nav-mp-comp';
+    targetBtnId = (r === 'gl' || r === 'group_leader') ? 'mob-nav-admin-more' : 'mob-nav-mp-comp';
     activeColorClass = 'text-emerald-700';
   } else if (tabKey === 'air-cleaner-monitor') {
     const isTrackOrBc = (state.currentUser?.role === 'track' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'base_control');
@@ -4456,30 +4458,30 @@ function updateMobileNav(tabKey) {
     }
   } else if (tabKey === 'inspeksi') {
     const r = state.currentUser?.role;
-    if (isAdminOrPlanner(r) || r === 'gl') {
+    if (r === 'gl' || r === 'group_leader') {
       targetBtnId = 'mob-nav-inspeksi';
       activeColorClass = 'text-emerald-700';
     } else {
       targetBtnId = 'mob-nav-admin-more';
-      activeColorClass = 'text-slate-900';
+      activeColorClass = 'text-emerald-700';
     }
   } else if (tabKey === 'riwayat-inspeksi') {
     const r = state.currentUser?.role;
-    if (isAdminOrPlanner(r) || r === 'gl') {
+    if (r === 'gl' || r === 'group_leader') {
       targetBtnId = 'mob-nav-riwayat-inspeksi';
       activeColorClass = 'text-indigo-600';
     } else {
       targetBtnId = 'mob-nav-admin-more';
-      activeColorClass = 'text-slate-900';
+      activeColorClass = 'text-indigo-600';
     }
   } else if (tabKey === 'pica-inspeksi') {
     const r = state.currentUser?.role;
-    if (isAdminOrPlanner(r) || r === 'gl') {
+    if (r === 'gl' || r === 'group_leader') {
       targetBtnId = 'mob-nav-pica-inspeksi';
       activeColorClass = 'text-rose-600';
     } else {
       targetBtnId = 'mob-nav-admin-more';
-      activeColorClass = 'text-slate-900';
+      activeColorClass = 'text-rose-600';
     }
   } else if (tabKey === 'mp-kontak-pro' || tabKey === 'more') {
     if (isAdminOrPlanner(state.currentUser?.role) || state.currentUser?.role === 'gl' || state.currentUser?.role === 'basecontrol' || state.currentUser?.role === 'base_control' || state.currentUser?.role === 'track') {
