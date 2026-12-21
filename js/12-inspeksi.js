@@ -232,13 +232,44 @@
     }
   }
 
+  const INSPEKSI_SCHED_COLS = 'id,week_start,week_end,tanggal,no_lambung,type_unit,cluster,lokasi,gl_name,gl_nrp,status,has_temuan,temuan_count,pica_status,history_id,pica_id,created_by,created_at,updated_at';
+  const INSPEKSI_HIST_COLS = 'id,schedule_id,week_start,week_end,tanggal_rencana,tanggal_eksekusi,waktu_eksekusi,no_lambung,type_unit,cluster,lokasi,gl_name,gl_nrp,executed_by,executed_by_nrp,status_final,non_ach_category,non_ach_reason,items,total_bersih,total_kotor,has_temuan,pica_id,pica_status,created_at,updated_at';
+  const INSPEKSI_PICA_COLS = 'id,history_id,schedule_id,tanggal,waktu,no_lambung,type_unit,cluster,lokasi,gl_name,gl_nrp,temuan_items,temuan_count,status,close_notes,close_photos,closed_by,closed_by_nrp,closed_at,created_at,updated_at';
+
+  function _filterHttpPhotosOnly(arr) {
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(p => typeof p === 'string' && /^https?:\/\//i.test(p.trim()));
+  }
+
+  function _sanitizeInspeksiRecordForCloud(rec) {
+    if (!rec || typeof rec !== 'object') return rec;
+    const out = { ...rec };
+    if (Array.isArray(out.items)) {
+      out.items = out.items.map(it => it && typeof it === 'object'
+        ? { ...it, photos: _filterHttpPhotosOnly(it.photos) }
+        : it);
+    }
+    if (Array.isArray(out.temuan_items)) {
+      out.temuan_items = out.temuan_items.map(it => it && typeof it === 'object'
+        ? { ...it, photos: _filterHttpPhotosOnly(it.photos) }
+        : it);
+    }
+    if (Array.isArray(out.close_photos)) {
+      out.close_photos = _filterHttpPhotosOnly(out.close_photos);
+    }
+    return out;
+  }
+
   function _saveLocalCache() {
     _ensureInspeksiState();
     try {
       if (typeof safeStorage !== 'undefined') {
-        safeStorage.setItem(STORAGE_KEYS.SCHED, JSON.stringify(state.inspeksiSchedules));
-        safeStorage.setItem(STORAGE_KEYS.HIST, JSON.stringify(state.inspeksiHistory));
-        safeStorage.setItem(STORAGE_KEYS.PICA, JSON.stringify(state.inspeksiPica));
+        const trimmedSched = (state.inspeksiSchedules || []).slice(-300);
+        const trimmedHist = (state.inspeksiHistory || []).slice(0, 150).map(_sanitizeInspeksiRecordForCloud);
+        const trimmedPica = (state.inspeksiPica || []).slice(0, 150).map(_sanitizeInspeksiRecordForCloud);
+        safeStorage.setItem(STORAGE_KEYS.SCHED, JSON.stringify(trimmedSched));
+        safeStorage.setItem(STORAGE_KEYS.HIST, JSON.stringify(trimmedHist));
+        safeStorage.setItem(STORAGE_KEYS.PICA, JSON.stringify(trimmedPica));
       }
     } catch (e) { }
   }
@@ -526,22 +557,49 @@
   // --------------------------------------------------------------------------
   // 4. SINKRONISASI SUPABASE (HEMAT KUOTA: FINGERPRINT + REALTIME)
   // --------------------------------------------------------------------------
+  const INSPEKSI_FP_CHECKS = [
+    { table: 'inspeksi_schedules', tsCol: 'updated_at' },
+    { table: 'inspeksi_history', tsCol: 'updated_at' },
+    { table: 'inspeksi_pica', tsCol: 'updated_at' }
+  ];
+
   async function loadInspeksiDataFromSupabase(force = false) {
     _ensureInspeksiState();
     loadInspeksiLocalCache();
     if (!state.supabaseClient) return false;
     if (_isLoadingInspeksiCloud) return false;
     const now = Date.now();
-    if (!force && (now - _lastInspeksiSyncTs) < 5000 && window._hasLoadedInspeksiCloud) {
-      return true;
+    const isWsHealthy = (typeof window.isSupabaseRealtimeHealthy === 'function')
+      ? window.isSupabaseRealtimeHealthy()
+      : Boolean(window._supaRealtimeHealthy);
+
+    // Hemat Log Ingestion: bila sesi ini sudah sinkron & Broadcast Realtime aktif -> 0 HTTP request saat pindah tab!
+    // Bila WebSocket sedang offline, gunakan cooldown 5 menit (sebelumnya 5 detik).
+    if (!force && window._hasLoadedInspeksiCloud) {
+      if (isWsHealthy || (now - _lastInspeksiSyncTs) < 300000) {
+        return false;
+      }
+    }
+
+    // Jika belum pernah load di sesi ini tetapi cache lokal sudah berisi data, cek Fingerprint 1x/tabel sebelum SELECT * penuh
+    let pendingFpSig = null;
+    const hasLocalInsp = (state.inspeksiSchedules.length > 0 || state.inspeksiHistory.length > 0 || state.inspeksiPica.length > 0);
+    if (!force && !window._hasLoadedInspeksiCloud && typeof checkSupabaseTableFingerprint === 'function') {
+      const fp = await checkSupabaseTableFingerprint('SE_INSPEKSI_FP', INSPEKSI_FP_CHECKS);
+      if (fp.ok) pendingFpSig = fp.signature;
+      if (hasLocalInsp && fp.ok && fp.match) {
+        window._hasLoadedInspeksiCloud = true;
+        _lastInspeksiSyncTs = Date.now();
+        return false;
+      }
     }
 
     _isLoadingInspeksiCloud = true;
     try {
       const [schedRes, histRes, picaRes] = await Promise.all([
-        state.supabaseClient.from('inspeksi_schedules').select('*').order('tanggal', { ascending: true }).order('cluster', { ascending: true }).limit(400),
-        state.supabaseClient.from('inspeksi_history').select('*').order('tanggal_eksekusi', { ascending: false }).order('created_at', { ascending: false }).limit(300),
-        state.supabaseClient.from('inspeksi_pica').select('*').order('tanggal', { ascending: false }).order('created_at', { ascending: false }).limit(300)
+        state.supabaseClient.from('inspeksi_schedules').select(INSPEKSI_SCHED_COLS).order('tanggal', { ascending: true }).order('cluster', { ascending: true }).limit(400),
+        state.supabaseClient.from('inspeksi_history').select(INSPEKSI_HIST_COLS).order('tanggal_eksekusi', { ascending: false }).order('created_at', { ascending: false }).limit(300),
+        state.supabaseClient.from('inspeksi_pica').select(INSPEKSI_PICA_COLS).order('tanggal', { ascending: false }).order('created_at', { ascending: false }).limit(300)
       ]);
 
       const anyErr = schedRes.error || histRes.error || picaRes.error;
@@ -557,6 +615,11 @@
       window._hasLoadedInspeksiCloud = true;
       _lastInspeksiSyncTs = Date.now();
       _saveLocalCache();
+      if (pendingFpSig && typeof saveSupabaseFingerprint === 'function') {
+        saveSupabaseFingerprint('SE_INSPEKSI_FP', pendingFpSig);
+      } else if (force && typeof safeStorage !== 'undefined') {
+        safeStorage.removeItem('SE_INSPEKSI_FP');
+      }
       return true;
     } catch (e) {
       console.warn('[Inspeksi] Sync error:', e);
@@ -569,21 +632,76 @@
 
   function _emitInspeksiBroadcast(action, payloadObj) {
     try {
-      if (typeof realtimeBroadcastBus !== 'undefined' && realtimeBroadcastBus) {
-        realtimeBroadcastBus.postMessage({ type: 'INSPEKSI_SYNC', action, ...payloadObj });
+      const sender = (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '');
+      const cleanObj = { ...payloadObj };
+      if (cleanObj.history) cleanObj.history = _sanitizeInspeksiRecordForCloud(cleanObj.history);
+      if (cleanObj.pica) cleanObj.pica = _sanitizeInspeksiRecordForCloud(cleanObj.pica);
+      if (Array.isArray(cleanObj.updatedPicas)) {
+        cleanObj.updatedPicas = cleanObj.updatedPicas.map(_sanitizeInspeksiRecordForCloud);
       }
-      if (typeof state.supabaseClient?.channel === 'function') {
-        const ch = state.supabaseClient.getChannels?.().find(c => c.topic && c.topic.includes('realtime'));
-        if (ch && ch.state === 'joined') {
-          ch.send({
-            type: 'broadcast',
-            event: 'INSPEKSI_SYNC',
-            payload: { action, ...payloadObj, sender: (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '') }
-          }).catch(() => { });
-        }
+      const fullPayload = { action, ...cleanObj, sender };
+      if (typeof realtimeBroadcastBus !== 'undefined' && realtimeBroadcastBus) {
+        realtimeBroadcastBus.postMessage({ type: 'INSPEKSI_SYNC', ...fullPayload });
+      }
+      const ch = (typeof window.getActiveSupabaseRealtimeChannel === 'function' ? window.getActiveSupabaseRealtimeChannel() : null)
+        || state.supabaseClient?.getChannels?.().find(c => c.state === 'joined' && c.topic && c.topic.includes('job-sync'));
+      if (ch && ch.state === 'joined') {
+        ch.send({
+          type: 'broadcast',
+          event: 'INSPEKSI_SYNC',
+          payload: fullPayload
+        }).catch(() => { });
       }
     } catch (e) { }
   }
+  window._sanitizeInspeksiRecordForCloud = _sanitizeInspeksiRecordForCloud;
+
+  function _upsertInspeksiLocalItem(listKey, row) {
+    if (!row || !row.id) return false;
+    const arr = Array.isArray(state[listKey]) ? state[listKey] : [];
+    const sid = String(row.id);
+    const idx = arr.findIndex(x => String(x?.id) === sid);
+    if (idx !== -1) arr[idx] = { ...arr[idx], ...row };
+    else arr.unshift(row);
+    state[listKey] = arr;
+    return true;
+  }
+
+  function applyInspeksiBroadcastPayload(payload) {
+    if (!payload) return false;
+    _ensureInspeksiState();
+    const act = String(payload.action || '').toUpperCase();
+    let changed = false;
+
+    if (act === 'SCHEDULE_BATCH' && Array.isArray(payload.rows)) {
+      payload.rows.forEach(r => { if (_upsertInspeksiLocalItem('inspeksiSchedules', r)) changed = true; });
+    } else if (act === 'SCHEDULE_UPSERT' && payload.row) {
+      changed = _upsertInspeksiLocalItem('inspeksiSchedules', payload.row) || changed;
+    } else if (act === 'SCHEDULE_DELETE' && payload.id) {
+      const delId = String(payload.id);
+      const prevLen = state.inspeksiSchedules.length;
+      state.inspeksiSchedules = state.inspeksiSchedules.filter(x => String(x?.id) !== delId);
+      if (state.inspeksiSchedules.length !== prevLen) changed = true;
+    } else if (act === 'ACH_SUBMITTED' || act === 'NON_ACH_SUBMITTED') {
+      if (payload.schedule) changed = _upsertInspeksiLocalItem('inspeksiSchedules', payload.schedule) || changed;
+      if (payload.history) changed = _upsertInspeksiLocalItem('inspeksiHistory', payload.history) || changed;
+      if (payload.pica) changed = _upsertInspeksiLocalItem('inspeksiPica', payload.pica) || changed;
+      if (Array.isArray(payload.updatedPicas)) {
+        payload.updatedPicas.forEach(ep => { if (_upsertInspeksiLocalItem('inspeksiPica', ep)) changed = true; });
+      }
+    } else if (act === 'PICA_CLOSED') {
+      if (payload.pica) changed = _upsertInspeksiLocalItem('inspeksiPica', payload.pica) || changed;
+      if (payload.history) changed = _upsertInspeksiLocalItem('inspeksiHistory', payload.history) || changed;
+      if (payload.schedule) changed = _upsertInspeksiLocalItem('inspeksiSchedules', payload.schedule) || changed;
+    }
+
+    if (changed) {
+      _saveLocalCache();
+      renderInspeksiTabByKey(state.activeTab);
+    }
+    return changed;
+  }
+  window.applyInspeksiBroadcastPayload = applyInspeksiBroadcastPayload;
 
   function handleInspeksiRealtimeEvent(tableName, payload) {
     _ensureInspeksiState();
@@ -1990,25 +2108,30 @@
 
   async function _uploadPhotosBatchWithFallback(rawPhotos, unitCode, categoryTag, refId) {
     const urls = [];
+    let failedCount = 0;
     for (let i = 0; i < rawPhotos.length; i++) {
       const p = rawPhotos[i];
       if (!p) continue;
-      if (String(p).startsWith('http')) {
-        urls.push(p);
+      if (/^https?:\/\//i.test(String(p).trim())) {
+        urls.push(String(p).trim());
         continue;
       }
       if (typeof uploadBase64PhotoToDrive === 'function' && typeof window !== 'undefined' && window.location.protocol !== 'file:') {
         try {
           const uploadedUrl = await uploadBase64PhotoToDrive(p, unitCode, categoryTag, i, refId);
-          if (uploadedUrl) {
-            urls.push(uploadedUrl);
+          if (uploadedUrl && /^https?:\/\//i.test(String(uploadedUrl).trim())) {
+            urls.push(String(uploadedUrl).trim());
             continue;
           }
         } catch (e) {
           console.warn('[Inspeksi Photo Drive Fallback]', e);
         }
       }
-      urls.push(p);
+      // ULTRA-LOW EGRESS GUARD: Jangan simpan string base64 (data:image/) ke JSONB Supabase!
+      failedCount++;
+    }
+    if (failedCount > 0 && typeof showToast === 'function') {
+      showToast(`${failedCount} foto gagal diunggah ke Drive sehingga tidak dikirim ke database (hemat kuota).`, 'warning');
     }
     return urls;
   }
@@ -2212,18 +2335,19 @@
 
       const updatedExistingPicas = Array.from(updatedExistingPicaMap.values());
       if (state.supabaseClient) {
+        const cleanHist = _sanitizeInspeksiRecordForCloud(histRecord);
         const ops = [
           state.supabaseClient.from('inspeksi_schedules').upsert(item, { onConflict: 'id' }),
-          state.supabaseClient.from('inspeksi_history').upsert(histRecord, { onConflict: 'id' })
+          state.supabaseClient.from('inspeksi_history').upsert(cleanHist, { onConflict: 'id' })
         ];
-        if (newPicaRecord) ops.push(state.supabaseClient.from('inspeksi_pica').upsert(newPicaRecord, { onConflict: 'id' }));
+        if (newPicaRecord) ops.push(state.supabaseClient.from('inspeksi_pica').upsert(_sanitizeInspeksiRecordForCloud(newPicaRecord), { onConflict: 'id' }));
         updatedExistingPicas.forEach(ep => {
-          ops.push(state.supabaseClient.from('inspeksi_pica').upsert(ep, { onConflict: 'id' }));
+          ops.push(state.supabaseClient.from('inspeksi_pica').upsert(_sanitizeInspeksiRecordForCloud(ep), { onConflict: 'id' }));
         });
         const results = await Promise.all(ops);
         const firstErr = results.find(r => r && r.error)?.error;
         if (firstErr) _warnMissingTableOnce(firstErr);
-        else _emitInspeksiBroadcast('ACH_SUBMITTED', { schedule: item, history: histRecord, pica: newPicaRecord || updatedExistingPicas[0] || null });
+        else _emitInspeksiBroadcast('ACH_SUBMITTED', { schedule: item, history: cleanHist, pica: newPicaRecord ? _sanitizeInspeksiRecordForCloud(newPicaRecord) : (updatedExistingPicas[0] ? _sanitizeInspeksiRecordForCloud(updatedExistingPicas[0]) : null), updatedPicas: updatedExistingPicas.map(_sanitizeInspeksiRecordForCloud) });
       }
 
       toggleModal('modal-inspeksi-ach', false);
@@ -2310,6 +2434,7 @@
       ]);
       const firstErr = results.find(r => r && r.error)?.error;
       if (firstErr) _warnMissingTableOnce(firstErr);
+      else _emitInspeksiBroadcast('NON_ACH_SUBMITTED', { schedule: item, history: histRecord });
     }
 
     toggleModal('modal-inspeksi-non-ach', false);
@@ -2817,13 +2942,14 @@
       _saveLocalCache();
 
       if (state.supabaseClient) {
-        const ops = [state.supabaseClient.from('inspeksi_pica').upsert(pica, { onConflict: 'id' })];
+        const cleanPica = _sanitizeInspeksiRecordForCloud(pica);
+        const ops = [state.supabaseClient.from('inspeksi_pica').upsert(cleanPica, { onConflict: 'id' })];
         if (linkedHist) ops.push(state.supabaseClient.from('inspeksi_history').update({ pica_status: 'close', updated_at: nowIso }).eq('id', linkedHist.id));
         if (linkedSched) ops.push(state.supabaseClient.from('inspeksi_schedules').update({ pica_status: 'close', updated_at: nowIso }).eq('id', linkedSched.id));
         const res = await Promise.all(ops);
         const firstErr = res.find(r => r && r.error)?.error;
         if (firstErr) _warnMissingTableOnce(firstErr);
-        else _emitInspeksiBroadcast('PICA_CLOSED', { pica, history: linkedHist, schedule: linkedSched });
+        else _emitInspeksiBroadcast('PICA_CLOSED', { pica: cleanPica, history: linkedHist, schedule: linkedSched });
       }
 
       toggleModal('modal-inspeksi-pica-close', false);

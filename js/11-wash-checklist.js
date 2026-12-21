@@ -1302,6 +1302,7 @@ async function saveWashChecklistToSupabase() {
       _lastWashChecklistFetchTs = Date.now();
       _markWashChecklistIntervalLoaded(minUploadDate, maxUploadDate);
     }
+    emitWashChecklistBroadcast('UPLOAD', { minDate: minUploadDate || '', maxDate: maxUploadDate || '' });
 
     // Arahkan ke tab Data Ceklist agar admin langsung melihat data yang berhasil di-upload
     switchWashChecklistNestedTab('data');
@@ -1317,6 +1318,68 @@ async function saveWashChecklistToSupabase() {
     }
   }
 }
+
+// ============================================================================
+// REALTIME BROADCAST CEKLIST WASHING (0 OVERHEAD POSTGRES WAL)
+// ============================================================================
+function emitWashChecklistBroadcast(action, payloadObj = {}) {
+  try {
+    const sender = (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '');
+    const fullPayload = { action, ...payloadObj, sender };
+    if (typeof realtimeBroadcastBus !== 'undefined' && realtimeBroadcastBus) {
+      realtimeBroadcastBus.postMessage({ type: 'WASH_CHECKLIST_SYNC', ...fullPayload });
+    }
+    const ch = (typeof window.getActiveSupabaseRealtimeChannel === 'function') ? window.getActiveSupabaseRealtimeChannel() : null;
+    if (ch) {
+      ch.send({
+        type: 'broadcast',
+        event: 'WASH_CHECKLIST_SYNC',
+        payload: fullPayload
+      }).catch(() => { });
+    }
+  } catch (e) { }
+}
+window.emitWashChecklistBroadcast = emitWashChecklistBroadcast;
+
+function handleWashChecklistBroadcast(payload) {
+  if (!payload) return false;
+  const act = String(payload.action || '').toUpperCase();
+  if (act === 'DELETE_ONE' && payload.id) {
+    const delId = String(payload.id);
+    state.washingChecklists = (state.washingChecklists || []).filter(r => String(r?.id) !== delId);
+    if (window.globalDataCache) window.globalDataCache.washingChecklists = state.washingChecklists;
+    if (state.activeTab === 'wash-checklist-monitor') {
+      if (typeof renderWashChecklistDataTable === 'function') renderWashChecklistDataTable();
+      if (typeof renderWashChecklistMonitorTable === 'function') renderWashChecklistMonitorTable();
+    }
+    return true;
+  }
+  if (act === 'DELETE_BULK' && Array.isArray(payload.ids)) {
+    const setIds = new Set(payload.ids.map(String));
+    state.washingChecklists = (state.washingChecklists || []).filter(r => !setIds.has(String(r?.id)));
+    if (window.globalDataCache) window.globalDataCache.washingChecklists = state.washingChecklists;
+    if (state.activeTab === 'wash-checklist-monitor') {
+      if (typeof renderWashChecklistDataTable === 'function') renderWashChecklistDataTable();
+      if (typeof renderWashChecklistMonitorTable === 'function') renderWashChecklistMonitorTable();
+    }
+    return true;
+  }
+  if (act === 'UPLOAD') {
+    window._loadedWashChecklistAll = false;
+    window._loadedWashChecklistIntervals = [];
+    if (state.activeTab === 'wash-checklist-monitor') {
+      const minD = payload.minDate || state.washChecklistFilterStartDate || '';
+      const maxD = payload.maxDate || state.washChecklistFilterEndDate || minD;
+      loadWashingChecklistsFromSupabase(true, minD, maxD).then(() => {
+        if (typeof renderWashChecklistDataTable === 'function') renderWashChecklistDataTable();
+        if (typeof renderWashChecklistMonitorTable === 'function') renderWashChecklistMonitorTable();
+      });
+    }
+    return true;
+  }
+  return false;
+}
+window.handleWashChecklistBroadcast = handleWashChecklistBroadcast;
 
 // ============================================================================
 // TABEL MONITORING KOMPARASI
@@ -2271,6 +2334,7 @@ async function deleteSingleWashingChecklistRow(id) {
     if (state.selectedWashChecklistDataIds) {
       state.selectedWashChecklistDataIds.delete(String(id));
     }
+    emitWashChecklistBroadcast('DELETE_ONE', { id: String(id) });
 
     showToast('Baris data ceklist berhasil dihapus dari database!', 'success');
     renderWashChecklistDataTable();
@@ -2302,6 +2366,7 @@ async function bulkDeleteWashingChecklistData() {
       window.globalDataCache.washingChecklists = state.washingChecklists;
     }
     state.selectedWashChecklistDataIds.clear();
+    emitWashChecklistBroadcast('DELETE_BULK', { ids: ids.map(String) });
 
     const selCountSpan = document.getElementById('wash-data-selected-count');
     const btnBulkDelete = document.getElementById('wash-data-btn-bulk-delete');

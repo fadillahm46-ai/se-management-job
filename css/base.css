@@ -672,3 +672,55 @@ select option {
     border-radius: 0 !important;
   }
 }
+
+/* ========================================================================== */
+/* UTILITAS TAILWIND TAMBAHAN (Tidak ada di css/tailwind.min.css precompiled) */
+/* ========================================================================== */
+.shadow-2xs {
+  box-shadow: 0 1px 1px 0 rgba(15, 23, 42, 0.04);
+}
+.shadow-xs {
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+}
+.backdrop-blur-xs {
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.max-h-\[88vh\] {
+  max-height: 88vh;
+}
+.h-13 { height: 3.25rem; }
+.w-13 { width: 3.25rem; }
+.h-4\.5 { height: 1.125rem; }
+.w-4\.5 { width: 1.125rem; }
+.py-0\.2 { padding-top: 0.05rem; padding-bottom: 0.05rem; }
+.pt-3\.5 { padding-top: 0.875rem; }
+.active\:scale-98:active { transform: scale(0.98); }
+
+.hover\:bg-indigo-50\/70:hover { background-color: rgba(238, 242, 255, 0.7); }
+.hover\:bg-slate-200\/60:hover { background-color: rgba(226, 232, 240, 0.6); }
+.hover\:border-indigo-300:hover { border-color: #a5b4fc; }
+
+.file\:bg-emerald-50::file-selector-button { background-color: #ecfdf5; }
+.file\:border-0::file-selector-button { border-width: 0; }
+.file\:font-bold::file-selector-button { font-weight: 700; }
+.file\:mr-3::file-selector-button { margin-right: 0.75rem; }
+.file\:px-3::file-selector-button { padding-left: 0.75rem; padding-right: 0.75rem; }
+.file\:py-2::file-selector-button { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.file\:rounded-xl::file-selector-button { border-radius: 0.75rem; }
+.file\:text-emerald-700::file-selector-button { color: #047857; }
+.file\:text-xs::file-selector-button { font-size: 0.75rem; line-height: 1rem; }
+.hover\:file\:bg-emerald-100:hover::file-selector-button { background-color: #d1fae5; }
+
+@media (min-width: 640px) {
+  .sm\:h-13 { height: 3.25rem; }
+  .sm\:w-13 { width: 3.25rem; }
+}
+
+@media (min-width: 768px) {
+  .md\:flex-none { flex: none; }
+  .md\:rounded-xl { border-radius: 0.75rem; }
+  .md\:w-3\.5 { width: 0.875rem; }
+  .md\:h-3\.5 { height: 0.875rem; }
+  .md\:h-6 { height: 1.5rem; }
+}

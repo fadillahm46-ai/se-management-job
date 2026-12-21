@@ -1431,7 +1431,7 @@ async function handleLoginSubmit(event) {
     const nrpLower = nrp.toLowerCase();
     const passLower = password.toLowerCase();
 
-    // 1. CEK GABUNGAN MOCK_USERS + MASTER_USERS (Super Cepat & Instan 100% untuk akun resmi)
+    // 1. CEK POOL LOKAL (Hanya untuk akun yang punya password lokal — akun Supabase diverifikasi server via RPC)
     const activeMockUsers = (typeof MOCK_USERS !== 'undefined' && Array.isArray(MOCK_USERS)) ? MOCK_USERS : [];
     const activeMasterUsers = (typeof state !== 'undefined' && Array.isArray(state?.masterUsers)) ? state.masterUsers : [];
     const userPool = [...activeMockUsers, ...activeMasterUsers];
@@ -1440,6 +1440,7 @@ async function handleLoginSubmit(event) {
       if (!u) return false;
       const uNrpLower = (u.nrp || '').toLowerCase();
       const uPass = String(u.password || '').toLowerCase();
+      if (!uPass) return false;
 
       const matchNrp = (uNrpLower === nrpLower) ||
         (nrpLower === 'track' && (uNrpLower === 'track' || uNrpLower === 'tim_track')) ||
@@ -1485,22 +1486,43 @@ async function handleLoginSubmit(event) {
       return matchPass;
     });
 
-    // 2. JIKA BELUM KETEMU DI LOCAL, QUERY KE SUPABASE DENGAN TIMEOUT 2 DETIK
+    // 2. VERIFIKASI SERVER VIA SUPABASE RPC AMAN (tanpa menarik kolom password ke client)
     if (!user && typeof ensureSupabaseClient === 'function') {
       ensureSupabaseClient();
     }
     if (!user && typeof state !== 'undefined' && state.supabaseClient) {
       try {
-        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2000));
-        const queryPromise = state.supabaseClient
-          .from('users')
-          .select(SUPABASE_USER_COLS)
-          .ilike('nrp', nrp)
-          .eq('password', password)
-          .maybeSingle();
-
-        const result = await Promise.race([queryPromise, timeoutPromise]);
-        if (result && !result.error && result.data) user = result.data;
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500));
+        let rpcRes = null;
+        if (typeof state.supabaseClient.rpc === 'function') {
+          try {
+            rpcRes = await Promise.race([
+              state.supabaseClient.rpc('verify_user_login', { p_nrp: nrp, p_password: password }),
+              timeoutPromise
+            ]);
+          } catch (eRpc) {
+            rpcRes = { error: eRpc };
+          }
+        }
+        const rpcMissing = !rpcRes || (rpcRes.error && (
+          rpcRes.error.code === 'PGRST202' ||
+          rpcRes.error.code === '42883' ||
+          /verify_user_login|could not find the function|does not exist/i.test(String(rpcRes.error.message || ''))
+        ));
+        if (!rpcMissing && !rpcRes.error) {
+          const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+          if (row && row.nrp) user = { ...row };
+        } else {
+          // Fallback kompatibilitas bila skrip supabase_audit_security_wal_opt.sql belum dijalankan
+          const queryPromise = state.supabaseClient
+            .from('users')
+            .select(SUPABASE_USER_COLS)
+            .ilike('nrp', nrp)
+            .eq('password', password)
+            .maybeSingle();
+          const result = await Promise.race([queryPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500))]);
+          if (result && !result.error && result.data) user = { ...result.data };
+        }
       } catch (e) {
         console.warn('[Auth] Supabase query skip/timeout:', e.message);
       }
@@ -1540,9 +1562,12 @@ async function handleLoginSubmit(event) {
         user.jabatan = 'Planner';
       }
 
-      if (typeof state !== 'undefined') state.currentUser = user;
+      // Pastikan password plaintext tidak pernah disimpan di sesi browser / localStorage
+      const safeUser = { ...user };
+      delete safeUser.password;
+      if (typeof state !== 'undefined') state.currentUser = safeUser;
       if (typeof safeStorage !== 'undefined') {
-        safeStorage.setItem('SE_SESSION_USER', JSON.stringify(user));
+        safeStorage.setItem('SE_SESSION_USER', JSON.stringify(safeUser));
       }
 
       // Reset tombol login segera ke kondisi normal agar saat logout nanti tombol sudah siap normal
@@ -3648,7 +3673,7 @@ function setTextScale(scale) {
   else if (scale === 'large') setFontStep(2);
 }
 
-function handleProfilePasswordChange(event) {
+async function handleProfilePasswordChange(event) {
   if (event) event.preventDefault();
   const user = state.currentUser;
   if (!user) return;
@@ -3657,10 +3682,6 @@ function handleProfilePasswordChange(event) {
   const newPass = document.getElementById('input-prof-new-pass')?.value || '';
   const confirmPass = document.getElementById('input-prof-confirm-pass')?.value || '';
 
-  if (oldPass !== user.password) {
-    showToast('Kata sandi saat ini salah!', 'error');
-    return;
-  }
   if (newPass.length < 4) {
     showToast('Kata sandi baru minimal 4 karakter!', 'warning');
     return;
@@ -3670,13 +3691,76 @@ function handleProfilePasswordChange(event) {
     return;
   }
 
-  user.password = newPass;
-  const targetUser = state.masterUsers.find(u => u.nrp === user.nrp);
-  if (targetUser) targetUser.password = newPass;
-  safeStorage.setItem('SE_SESSION_USER', JSON.stringify(user));
+  let updatedOk = false;
+  if (state.supabaseClient) {
+    try {
+      let rpcRes = null;
+      if (typeof state.supabaseClient.rpc === 'function') {
+        rpcRes = await state.supabaseClient.rpc('change_user_password', {
+          p_nrp: user.nrp,
+          p_old_password: oldPass,
+          p_new_password: newPass
+        });
+      }
+      const rpcMissing = !rpcRes || (rpcRes.error && (
+        rpcRes.error.code === 'PGRST202' ||
+        rpcRes.error.code === '42883' ||
+        /change_user_password|could not find the function|does not exist/i.test(String(rpcRes.error.message || ''))
+      ));
+      if (!rpcMissing) {
+        if (rpcRes.error) {
+          showToast('Gagal mengubah kata sandi: ' + (rpcRes.error.message || 'Error'), 'error');
+          return;
+        }
+        if (rpcRes.data && rpcRes.data.ok === false) {
+          showToast(rpcRes.data.message || 'Kata sandi saat ini salah!', 'error');
+          return;
+        }
+        updatedOk = true;
+      } else {
+        // Fallback kompatibilitas bila RPC belum dijalankan di SQL Editor
+        const { data: matchRow, error: checkErr } = await state.supabaseClient
+          .from('users')
+          .select('id')
+          .ilike('nrp', user.nrp)
+          .eq('password', oldPass)
+          .maybeSingle();
+        if (checkErr || !matchRow) {
+          showToast('Kata sandi saat ini salah!', 'error');
+          return;
+        }
+        const { error: updErr } = await state.supabaseClient
+          .from('users')
+          .update({ password: newPass })
+          .eq('id', matchRow.id);
+        if (updErr) {
+          showToast('Gagal memperbarui kata sandi: ' + updErr.message, 'error');
+          return;
+        }
+        updatedOk = true;
+      }
+    } catch (e) {
+      showToast('Gagal terhubung ke server: ' + (e?.message || 'Error'), 'error');
+      return;
+    }
+  } else {
+    const localAcc = (typeof MOCK_USERS !== 'undefined' ? MOCK_USERS : []).find(u => String(u.nrp || '').toLowerCase() === String(user.nrp || '').toLowerCase());
+    if (localAcc && localAcc.password && oldPass !== localAcc.password) {
+      showToast('Kata sandi saat ini salah!', 'error');
+      return;
+    }
+    if (localAcc) localAcc.password = newPass;
+    updatedOk = true;
+  }
 
-  toggleModal('modal-profile-settings', false);
-  showToast('Kata sandi berhasil diperbarui!', 'success');
+  if (updatedOk) {
+    const safeUser = { ...user };
+    delete safeUser.password;
+    state.currentUser = safeUser;
+    safeStorage.setItem('SE_SESSION_USER', JSON.stringify(safeUser));
+    toggleModal('modal-profile-settings', false);
+    showToast('Kata sandi berhasil diperbarui!', 'success');
+  }
 }
 
 function openProfileMasterModal() {
@@ -5100,8 +5184,13 @@ async function saveScheduleInfoNote(roleKey) {
     renderMasterScheduleInfoEditor();
 
     try {
+      const sender = (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '');
       if (typeof realtimeBroadcastBus !== 'undefined' && realtimeBroadcastBus) {
         realtimeBroadcastBus.postMessage({ type: 'SCHEDULE_INFO_UPDATED', row: payload });
+      }
+      const rtCh = (typeof window.getActiveSupabaseRealtimeChannel === 'function') ? window.getActiveSupabaseRealtimeChannel() : null;
+      if (rtCh) {
+        rtCh.send({ type: 'broadcast', event: 'SCHEDULE_INFO_UPDATED', payload: { row: payload, sender } }).catch(() => { });
       }
     } catch (eBc) { }
 

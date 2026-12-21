@@ -1385,13 +1385,17 @@ async function lockJobHistorySnapshot(job, finalStatus, reason = '') {
       // Upsert dengan Primary Key 'id' (karena kolom redundan job_id dihapus sesuai permintaan)
       let { error } = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
       if (error && (/washing_round/i.test(error.message || '') || error.code === '42703' || error.code === 'PGRST204')) {
-        if (/washing_round/i.test(error.message || '')) window._supaHistMissingWashingRound = true;
+        if (/washing_round/i.test(error.message || '')) {
+          window._supaHistMissingWashingRound = true;
+          if (typeof savePersistedSchemaFlag === 'function') savePersistedSchemaFlag('NO_WASHING_ROUND');
+        }
         delete histPayload.washing_round;
         const resNoRound = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
         if (!resNoRound.error) error = null;
       }
       if (error && (/hm_start/i.test(error.message || '') || /hm_end/i.test(error.message || '') || error.code === '42703' || error.code === 'PGRST204')) {
         window._supaHistMissingHmCols = true;
+        if (typeof savePersistedSchemaFlag === 'function') savePersistedSchemaFlag('NO_HM_COLS');
         delete histPayload.hm_start;
         delete histPayload.hm_end;
         const resFallback = await state.supabaseClient.from(targetHistTable).upsert(histPayload, { onConflict: 'id' });
@@ -3767,7 +3771,7 @@ async function promptApplyYesterdaySchedule(targetCat, targetShift = 'ALL', targ
       if (targetShift !== 'ALL' && targetCat !== 'digger' && targetCat !== 'non_coal' && targetShift) {
         supaQuery = supaQuery.eq('shift', parseInt(targetShift, 10));
       }
-      const { data: supaYesterday, error } = await supaQuery;
+      const { data: supaYesterday, error } = await supaQuery.limit(500);
       if (!error && Array.isArray(supaYesterday) && supaYesterday.length > 0) {
         foundJobs = supaYesterday.map(row => ({
           id: String(row.id),
@@ -4374,7 +4378,8 @@ async function quickDuplicateWtFromYesterdayShift(sourceShift = 1, targetShift =
         .select('id, cat, tanggal, shift, washing_round, cluster, lokasi, type_unit, no_lambung, armada_unit, opt_name, mp1, mp2, waktu_rencana, ada_operator, service_type')
         .eq('tanggal', yesterdayDateStr)
         .eq('cat', activeCat)
-        .eq('shift', sShift);
+        .eq('shift', sShift)
+        .limit(500);
       if (!error && Array.isArray(data) && data.length > 0) {
         foundJobs = data.map(row => ({
           id: String(row.id),

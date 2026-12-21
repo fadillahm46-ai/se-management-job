@@ -1,7 +1,9 @@
-const CACHE_NAME = 'se-mine-ops-v247';
+const CACHE_NAME = 'se-mine-ops-v249';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
+  './manifest.json',
+  './xlsx.full.min.js',
   './css/tailwind.min.css',
   './css/base.css',
   './css/sidebar-darkmode.css',
@@ -58,26 +60,42 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isAppAsset = (
-    event.request.mode === 'navigate' ||
-    url.pathname === '/' ||
-    url.pathname.endsWith('/index.html') ||
-    url.pathname.includes('/js/') ||
-    url.pathname.includes('/css/')
+  // Vendor statis besar: Cache-First (0 unduh ulang setiap buka web di sinyal 4G lapangan)
+  const isImmutableVendor = (
+    url.pathname.endsWith('/xlsx.full.min.js') ||
+    url.pathname.endsWith('/tailwind.min.css') ||
+    url.pathname.endsWith('/manifest.json')
   );
-  const fetchReq = isAppAsset
-    ? new Request(event.request, { cache: 'no-store' })
-    : event.request;
-
-  event.respondWith(
-    fetch(fetchReq)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
-        }
-        return networkResponse;
+  if (isImmutableVendor) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
+          }
+          return networkResponse;
+        });
       })
-      .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Aset aplikasi: Stale-While-Revalidate (instan dari cache versi aktif + perbarui diam-diam di background)
+  event.respondWith(
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request).then((cached) => {
+        const fetchPromise = fetch(new Request(event.request, { cache: 'no-store' }))
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              cache.put(event.request, networkResponse.clone());
+            }
+            return networkResponse;
+          })
+          .catch(() => cached);
+        return cached || fetchPromise;
+      })
+    )
   );
 });

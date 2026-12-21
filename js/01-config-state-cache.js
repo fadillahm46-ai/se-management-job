@@ -10,7 +10,7 @@ const APP_CLIENT_ID = 'cli_' + Math.random().toString(36).substring(2, 9) + Date
 const SUPABASE_JOB_LIST_COLS = 'id,job_type,cat,tanggal,shift,washing_round,cluster,waktu_rencana,type_unit,no_lambung,lokasi,armada_unit,opt_name,mp1,mp2,jam_start,jam_end,durasi,hm_start,hm_end,hm_stop,hm_ready,status,is_pending,keterangan,service_notes,bd_notes,non_ach_category,non_ach_reason,ada_operator,unit_turun,unit_swing,kondisi,carry_count,original_date,pemesan,created_by,created_at,updated_at';
 const SUPABASE_ORDER_LIST_COLS = 'id,kode_order,service_type,type_unit,tanggal,shift,jam,nama_pemesan,role_pemesan,nrp_pemesan,no_lambung,cluster,lokasi,keadaan_unit,armada_unit,opt_name,mp1,mp2,hm_start,hm_end,jam_start,jam_end,durasi,tanggal_eksekusi,status,is_locked,handled_by,created_at,updated_at';
 const SUPABASE_ARMADA_COLS = 'id,unit,type_unit,cluster,status,keterangan';
-const SUPABASE_USER_COLS = 'id,nrp,nama,password,role,jabatan,status_aktif';
+const SUPABASE_USER_COLS = 'id,nrp,nama,role,jabatan,status_aktif';
 const SUPABASE_UNIT_COLS = 'id,no_lambung,type_model,kategori,cluster,lokasi,status,status_aktif,updated_at';
 const SUPABASE_ROSTER_COLS = 'id,nrp,nama,tanggal,shift,jenis,unit,unit_efektif,kode_shift,periode,is_spare';
 const SUPABASE_AC_COLS = 'id,no_lambung,type_model,cleans,service_code,status,last_cleaned_date,evidence_url,last_replaced_at,last_replaced_by,replace_notes,updated_at,lokasi';
@@ -45,6 +45,26 @@ const safeStorage = {
     }
   }
 };
+
+// Persist flag skema Supabase (TTL 24 jam) untuk mencegah error 42703 berulang tiap reload
+function loadPersistedSchemaFlag(flagName, ttlMs = 24 * 60 * 60 * 1000) {
+  try {
+    const raw = safeStorage.getItem('SE_SCHEMA_FLAG_' + String(flagName || ''));
+    const ts = Number(raw || 0);
+    return Boolean(ts > 0 && (Date.now() - ts) < ttlMs);
+  } catch (e) {
+    return false;
+  }
+}
+function savePersistedSchemaFlag(flagName) {
+  try {
+    safeStorage.setItem('SE_SCHEMA_FLAG_' + String(flagName || ''), String(Date.now()));
+  } catch (e) { }
+}
+window.loadPersistedSchemaFlag = loadPersistedSchemaFlag;
+window.savePersistedSchemaFlag = savePersistedSchemaFlag;
+window._supaHistMissingWashingRound = loadPersistedSchemaFlag('NO_WASHING_ROUND');
+window._supaHistMissingHmCols = loadPersistedSchemaFlag('NO_HM_COLS');
 
 const SUPABASE_CONFIG = {
   url: 'https://xradixojgnncuxqfrrti.supabase.co',
@@ -724,19 +744,22 @@ async function checkSupabaseTableFingerprint(fpStorageKey, checks = []) {
   try {
     const parts = await Promise.all(checks.map(async (cfg) => {
       const tsCol = cfg.tsCol || 'updated_at';
-      let countQ = state.supabaseClient.from(cfg.table).select('id', { count: 'exact', head: true });
-      let latestQ = state.supabaseClient.from(cfg.table).select(tsCol).not(tsCol, 'is', null).order(tsCol, { ascending: false, nullsFirst: false }).limit(1);
+      // 1 HTTP GET tunggal menggantikan 2 request terpisah (count HEAD + latest GET) -> hemat 50% Log Ingestion
+      let q = state.supabaseClient
+        .from(cfg.table)
+        .select(tsCol, { count: 'exact' })
+        .order(tsCol, { ascending: false, nullsFirst: false })
+        .limit(1);
       if (typeof cfg.filterFn === 'function') {
-        countQ = cfg.filterFn(countQ);
-        latestQ = cfg.filterFn(latestQ);
+        q = cfg.filterFn(q);
       }
-      const [countRes, latestRes] = await Promise.all([countQ, latestQ]);
-      if (countRes?.error || latestRes?.error) {
-        throw new Error(countRes?.error?.message || latestRes?.error?.message || 'Fingerprint error');
+      const res = await q;
+      if (res?.error) {
+        throw new Error(res.error.message || 'Fingerprint error');
       }
-      const rowCount = Number(countRes?.count ?? 0);
-      const latestTs = (Array.isArray(latestRes?.data) && latestRes.data[0] && latestRes.data[0][tsCol])
-        ? String(latestRes.data[0][tsCol])
+      const rowCount = Number(res?.count ?? 0);
+      const latestTs = (Array.isArray(res?.data) && res.data[0] && res.data[0][tsCol])
+        ? String(res.data[0][tsCol])
         : '';
       return `${cfg.table}:${rowCount}|${latestTs}`;
     }));

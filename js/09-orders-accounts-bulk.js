@@ -1722,7 +1722,6 @@ async function refreshMasterUsersFromSupabase(force = false, minIntervalMs = MAS
           nama: su.nama,
           role: su.role,
           jabatan: su.jabatan || 'Staff Operasional',
-          password: su.password,
           noWa: su.no_wa || '',
           statusAktif: (su.status_aktif !== false)
         }));
@@ -1891,7 +1890,6 @@ async function syncSupabaseMasterData(force = false, options = {}) {
           nama: su.nama,
           role: su.role,
           jabatan: su.jabatan || 'Staff Operasional',
-          password: su.password,
           noWa: su.no_wa || '',
           statusAktif: (su.status_aktif !== false)
         }));
@@ -2948,7 +2946,11 @@ function openEditAccountModal(identifier) {
   if (r === 'group_leader' || r === 'group leader') r = 'gl';
   document.getElementById('account-form-role').value = r;
   document.getElementById('account-form-jabatan').value = u.jabatan || '';
-  document.getElementById('account-form-password').value = u.password || '';
+  const passInputEl = document.getElementById('account-form-password');
+  if (passInputEl) {
+    passInputEl.value = '';
+    passInputEl.placeholder = 'Kosongkan jika tidak ubah password';
+  }
   document.getElementById('account-form-status').value = String(u.statusAktif !== false);
   toggleModal('modal-account-form', true);
 }
@@ -2973,6 +2975,7 @@ function handleSaveAccount(event) {
   }
 
   let targetAccount = null;
+  let passwordToSend = null;
   if (origId) {
     const target = findMasterUser(origId);
     if (target) {
@@ -2981,9 +2984,10 @@ function handleSaveAccount(event) {
       target.nama = nama;
       target.role = role;
       target.jabatan = jabatan || target.jabatan || defaultJabatan;
-      if (pass) target.password = pass;
+      delete target.password;
       target.statusAktif = statusAktif;
       targetAccount = target;
+      if (pass) passwordToSend = pass;
     }
     showToast(`Akun ${nrp} berhasil diperbarui!`, 'success');
   } else {
@@ -2994,26 +2998,27 @@ function handleSaveAccount(event) {
       nama,
       role,
       jabatan: jabatan || defaultJabatan,
-      password: pass || nrp,
       statusAktif
     };
     state.masterUsers.push(newAcc);
     targetAccount = newAcc;
+    passwordToSend = pass || nrp;
     showToast(`Akun baru ${nrp} berhasil dibuat!`, 'success');
   }
 
   safeStorage.setItem('SE_MASTER_USERS', JSON.stringify(state.masterUsers));
 
-  // Sinkronisasi Supabase jika online
+  // Sinkronisasi Supabase jika online (kirim field password HANYA saat buat baru atau diisi ulang)
   if (state.supabaseClient && targetAccount) {
-    state.supabaseClient.from('users').upsert({
+    const upsertPayload = {
       nrp: targetAccount.nrp,
       nama: targetAccount.nama,
       role: targetAccount.role,
       jabatan: targetAccount.jabatan || 'Staff Operasional',
-      password: targetAccount.password,
       status_aktif: targetAccount.statusAktif
-    }, { onConflict: 'nrp' }).catch(err => console.warn('[Supabase User Upsert]', err));
+    };
+    if (passwordToSend) upsertPayload.password = passwordToSend;
+    state.supabaseClient.from('users').upsert(upsertPayload, { onConflict: 'nrp' }).catch(err => console.warn('[Supabase User Upsert]', err));
   }
 
   toggleModal('modal-account-form', false);
@@ -3501,7 +3506,8 @@ async function sanitizeCompletedJobsInActiveTables() {
       .lte('tanggal', today)
       .neq('keterangan', '')
       .neq('keterangan', 'EMPTY')
-      .not('keterangan', 'is', null);
+      .not('keterangan', 'is', null)
+      .limit(500);
 
     if (!zErr && Array.isArray(zombieWt) && zombieWt.length > 0) {
       const toMove = zombieWt.filter(j => {
@@ -3594,9 +3600,11 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
     try {
       _lastJobHistoryFetchTs = Date.now();
       const curHistRole = String(state.currentUser?.role || '').toLowerCase().trim();
-      const isMgmtHistRole = ['admin', 'planner', 'basecontrol', 'base_control', 'bsc', 'gl', 'group_leader'].includes(curHistRole);
-      if (isMgmtHistRole && scope === 'all' && !hasSpecificRange && (force || !window._hasSanitizedActiveOnce) && typeof sanitizeCompletedJobsInActiveTables === 'function') {
+      const lastSanitizeTs = Number(safeStorage.getItem('SE_LAST_WT_SANITIZE_TS') || 0);
+      const canRunSanitizer = (curHistRole === 'admin') && (force || (Date.now() - lastSanitizeTs) >= 6 * 60 * 60 * 1000);
+      if (canRunSanitizer && scope === 'all' && !hasSpecificRange && !window._hasSanitizedActiveOnce && typeof sanitizeCompletedJobsInActiveTables === 'function') {
         window._hasSanitizedActiveOnce = true;
+        safeStorage.setItem('SE_LAST_WT_SANITIZE_TS', String(Date.now()));
         sanitizeCompletedJobsInActiveTables().catch(err => console.warn('[Sanitize Background]', err));
       }
 
@@ -3635,6 +3643,7 @@ async function loadJobHistoryFromSupabase(force = false, customStartDate = null,
 
           if (res.error && tableName === 'job_history_wt' && (/washing_round/i.test(res.error.message || '') || res.error.code === '42703')) {
             window._supaHistMissingWashingRound = true;
+            if (typeof savePersistedSchemaFlag === 'function') savePersistedSchemaFlag('NO_WASHING_ROUND');
             let qFallback = applyHistDateFilter(
               state.supabaseClient
                 .from(tableName)

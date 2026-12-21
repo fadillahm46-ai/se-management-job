@@ -1726,7 +1726,6 @@ function handleRealtimeUserChange(payload) {
     nama: row.nama,
     role: row.role,
     jabatan: row.jabatan || 'Staff Operasional',
-    password: row.password,
     noWa: row.no_wa || '',
     statusAktif: (row.status_aktif !== false)
   };
@@ -2745,7 +2744,7 @@ function setupSupabaseRealtimeListener() {
         debouncedRefreshUI();
       }
     })
-    // Dual-Path Broadcast Listener: JOB_CLOSED (0 HTTP query saat rekan kerja close SCH)
+    // Dual-Path Broadcast Listener: JOB_CLOSED (0 HTTP query saat rekan kerja close SCH + instant Air Cleaner sync)
     .on('broadcast', { event: 'JOB_CLOSED' }, ({ payload }) => {
       try {
         const { hist, deleteIds, isWt, sender } = payload || {};
@@ -2767,6 +2766,42 @@ function setupSupabaseRealtimeListener() {
           if (state.activeTab === 'wash-checklist-monitor' && isWt && typeof renderWashChecklistMonitorTable === 'function') {
             if (window._washHistRtTimer) clearTimeout(window._washHistRtTimer);
             window._washHistRtTimer = setTimeout(() => renderWashChecklistMonitorTable(), 200);
+          }
+          // Dual-path instan untuk Monitoring Air Cleaner (0 HTTP query tambahan saat close job LT-CAC / service)
+          if (!isWt) {
+            const unitNo = String(applied.no_lambung || '').toUpperCase().trim();
+            const rawDate = String(applied.tanggal_rencana || applied.tanggal_eksekusi || '').split('T')[0];
+            const histCat = String(applied.cat || '').toLowerCase().trim();
+            const newHistIdStr = String(applied.id || applied.job_id || '');
+            const isExcludedNonAc = newHistIdStr.startsWith('WT') || newHistIdStr.includes('-GRS-') || newHistIdStr.includes('-TUO-') || ['small', 'big', 'topup', 'top_up', 'coal', 'rom', 'non_coal'].includes(histCat);
+            const textPoolAc = `${applied.status_final || ''} ${applied.job_type || ''} ${applied.keterangan || ''}`.toLowerCase();
+            const isAcHist = !isExcludedNonAc && (
+              histCat === 'aircleaner' || histCat === 'air_cleaner' || histCat === 'cac' || newHistIdStr.includes('-CAC-') ||
+              ((histCat === 'unscheduled' || newHistIdStr.includes('-REQ-')) && (textPoolAc.includes('air cleaner') || textPoolAc.includes('service')))
+            );
+            if (isAcHist && unitNo) {
+              if (!state.airCleanerJobCache) state.airCleanerJobCache = new Map();
+              const unitArr = state.airCleanerJobCache.get(unitNo) || [];
+              const cIdx = unitArr.findIndex(r => String(r.id || r.job_id || '') === newHistIdStr);
+              if (cIdx !== -1) unitArr[cIdx] = applied;
+              else unitArr.push(applied);
+              state.airCleanerJobCache.set(unitNo, unitArr);
+
+              const isBd = (sfU === 'BREAKDOWN' || sfU === 'BD');
+              const isSvc = (sfU === 'SERVICE');
+              const isDoneAc = (sfU === 'ACHIEVED' || sfU === 'ACH' || sfU === 'DONE' || isSvc);
+              if (isDoneAc && !isBd && typeof updateAirCleanerRecord === 'function') {
+                const existingMon = (state.airCleanerMonitor || []).find(m => String(m.noLambung || '').toUpperCase().trim() === unitNo);
+                const isRtExcluded = existingMon && typeof isJobExcludedFromAirCleaner === 'function'
+                  && isJobExcludedFromAirCleaner(applied, rawDate, existingMon.excludedKeys);
+                if (!isRtExcluded) {
+                  const acPsMatch = String(applied.keterangan || '').match(/PS\s*(\d+)/i);
+                  const acCodeArg = acPsMatch ? ('PS' + acPsMatch[1]) : (isSvc ? 'SERVICE' : 'clean');
+                  updateAirCleanerRecord(unitNo, applied.type_unit || '', isSvc ? 'service' : 'clean', acCodeArg, rawDate || undefined, { skipCloudSync: true });
+                  scheduleAirCleanerRealtimeRender();
+                }
+              }
+            }
           }
         }
       } catch (eBcClose) { }
@@ -2794,9 +2829,16 @@ function setupSupabaseRealtimeListener() {
             debouncedRefreshUI();
           }
         } else {
+          // Hemat Log Ingestion: bila WebSocket Realtime sehat, postgres_changes jobs_lt/jobs_wt sudah mengirim baris baru
+          // Hindari thundering herd semua HP menembak syncDeltaSinceLastActive serentak saat upload Excel > 8 baris!
+          if (typeof window.isSupabaseRealtimeHealthy === 'function' && window.isSupabaseRealtimeHealthy()) {
+            return;
+          }
           if (window._batchDeltaTimer) clearTimeout(window._batchDeltaTimer);
           window._batchDeltaTimer = setTimeout(() => {
-            if (typeof syncDeltaSinceLastActive === 'function') syncDeltaSinceLastActive('broadcast_batch', true);
+            if (typeof syncDeltaSinceLastActive === 'function') {
+              syncDeltaSinceLastActive('broadcast_batch', false, { tables: table ? [table] : null });
+            }
           }, 1200);
         }
       } catch (eBcBatch) { }
@@ -2807,12 +2849,15 @@ function setupSupabaseRealtimeListener() {
         _applyMasterUnitChangeBroadcast(payload);
       }
     })
-    // ROLE-SCOPED REALTIME SUBSCRIPTION (Hemat Log Ingestion 60-70% di HP lapangan!)
-    // - master_armada & master_units memakai TTL Cache 6 jam + Sync Manual (tanpa WAL overhead di semua HP)
-    // - Operator LT hanya subscribe jobs_lt & job_history_lt (+ schedule_info_notes)
-    // - Operator WT hanya subscribe jobs_wt & job_history_wt (+ schedule_info_notes)
-    // - Admin / BaseControl / Track / Planner subscribe tabel operasional penuh
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_info_notes' }, (payload) => handleRealtimeScheduleInfoChange(payload));
+    // ROLE-SCOPED & LOG-OPTIMIZED REALTIME SUBSCRIPTION (11 -> max 6 tabel WAL postgres_changes!)
+    // - Schedule LT/WT & Air Cleaner: TETAP penuh postgres_changes + Broadcast (dual-path 100% realtime)
+    // - schedule_info_notes, washing_checklists, inspeksi_*: dipindah ke Broadcast murni (0 overhead Postgres WAL)
+    .on('broadcast', { event: 'SCHEDULE_INFO_UPDATED' }, ({ payload }) => {
+      if (payload?.sender && payload.sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return;
+      if (payload?.row && typeof _applyScheduleInfoRows === 'function') {
+        _applyScheduleInfoRows([payload.row]);
+      }
+    });
 
   const _rtUserRole = String(state.currentUser?.role || '').toLowerCase().trim();
   const _rtIsLtOnly = (_rtUserRole === 'mp_lt' || _rtUserRole === 'oilman');
@@ -2829,7 +2874,7 @@ function setupSupabaseRealtimeListener() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs_wt' }, (payload) => handleRealtimeJobChange(payload))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'job_history_wt' }, (payload) => handleRealtimeHistoryMutated(payload));
   }
-  // Subscribe Air Cleaner untuk Manajemen/Track DAN Oilman (mp_lt/oilman) — volume WAL sangat rendah (<20/shift, 0 HTTP GET)
+  // Subscribe Air Cleaner untuk Manajemen/Track DAN Oilman (mp_lt/oilman) — tetap WAL penuh + Broadcast
   const _rtCanSubAirCleaner = Boolean(_rtIsMgmtOrTrack || _rtIsLtOnly);
   window._rtSubscribedAirCleaner = _rtCanSubAirCleaner;
   if (_rtCanSubAirCleaner) {
@@ -2840,22 +2885,18 @@ function setupSupabaseRealtimeListener() {
   window._rtSubscribedWashChecklist = Boolean(_rtIsMgmtOrTrack);
   if (_rtIsMgmtOrTrack) {
     realtimeChannel
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'washing_checklists' }, (payload) => handleRealtimeWashingChecklistChange(payload))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inspeksi_schedules' }, (payload) => {
-        if (typeof window.handleInspeksiRealtimeEvent === 'function') window.handleInspeksiRealtimeEvent('inspeksi_schedules', payload);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inspeksi_history' }, (payload) => {
-        if (typeof window.handleInspeksiRealtimeEvent === 'function') window.handleInspeksiRealtimeEvent('inspeksi_history', payload);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inspeksi_pica' }, (payload) => {
-        if (typeof window.handleInspeksiRealtimeEvent === 'function') window.handleInspeksiRealtimeEvent('inspeksi_pica', payload);
+      .on('broadcast', { event: 'WASH_CHECKLIST_SYNC' }, ({ payload }) => {
+        if (payload?.sender && payload.sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return;
+        if (typeof window.handleWashChecklistBroadcast === 'function') {
+          window.handleWashChecklistBroadcast(payload);
+        }
       })
       .on('broadcast', { event: 'INSPEKSI_SYNC' }, ({ payload }) => {
         if (payload?.sender && payload.sender === (typeof APP_CLIENT_ID !== 'undefined' ? APP_CLIENT_ID : '')) return;
-        if (typeof window.loadInspeksiDataFromSupabase === 'function') {
-          window.loadInspeksiDataFromSupabase(true).then(() => {
-            if (typeof window.renderInspeksiTabByKey === 'function') window.renderInspeksiTabByKey(state.activeTab);
-          });
+        if (typeof window.applyInspeksiBroadcastPayload === 'function') {
+          window.applyInspeksiBroadcastPayload(payload);
+        } else if (typeof window.renderInspeksiTabByKey === 'function') {
+          window.renderInspeksiTabByKey(state.activeTab);
         }
       });
   }
@@ -2873,7 +2914,7 @@ function setupSupabaseRealtimeListener() {
         if (statusEl) {
           statusEl.textContent = 'Realtime Aktif';
         }
-        if (wasSubscribedBefore && !document.hidden && typeof syncDeltaSinceLastActive === 'function') {
+        if (wasSubscribedBefore && !document.hidden && (Date.now() - (window._lastDeltaSyncAt || 0) >= 60000) && typeof syncDeltaSinceLastActive === 'function') {
           syncDeltaSinceLastActive('ws_reconnected', false);
         }
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -3036,6 +3077,7 @@ function startRelaxedBackgroundPolling() {
 }
 window.startRelaxedBackgroundPolling = startRelaxedBackgroundPolling;
 window.isSupabaseRealtimeHealthy = () => Boolean(isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined');
+window.getActiveSupabaseRealtimeChannel = () => (realtimeChannel && isRealtimeSubscribed && realtimeChannel.state === 'joined') ? realtimeChannel : null;
 window.isWashChecklistRealtimeSubscribed = () => Boolean(isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined' && window._rtSubscribedWashChecklist);
 window.isAirCleanerRealtimeSubscribed = () => Boolean(isRealtimeSubscribed && realtimeChannel && realtimeChannel.state === 'joined' && window._rtSubscribedAirCleaner);
 
@@ -3159,12 +3201,13 @@ function _applyRealtimeHistoryRecord(rawHist, isWtHistTable = false, isFreshNonA
   return newHist;
 }
 
-async function syncDeltaSinceLastActive(reason = 'resume', force = false) {
+async function syncDeltaSinceLastActive(reason = 'resume', force = false, options = {}) {
   if (!state.supabaseClient || !state.currentUser || (typeof document !== 'undefined' && document.hidden)) return false;
   if (window._isDeltaSyncing) return false;
 
   const now = Date.now();
-  if (!force && window._lastDeltaSyncAt && (now - window._lastDeltaSyncAt < 15000)) {
+  // Hemat Log Ingestion: naikkan cooldown delta sync non-force menjadi 60 detik
+  if (!force && window._lastDeltaSyncAt && (now - window._lastDeltaSyncAt < 60000)) {
     return false;
   }
 
@@ -3174,9 +3217,14 @@ async function syncDeltaSinceLastActive(reason = 'resume', force = false) {
     const _rRole = String(state.currentUser?.role || '').toLowerCase().trim();
     const _isLtOnly = (_rRole === 'mp_lt' || _rRole === 'oilman');
     const _isWtOnly = (_rRole === 'mp_wt' || _rRole === 'washingman');
-    const _needLt = !_isWtOnly;
-    const _needWt = !_isLtOnly;
+    const _tblFilter = (options && Array.isArray(options.tables) && options.tables.length > 0) ? new Set(options.tables) : null;
+    const _needLt = !_isWtOnly && (!_tblFilter || _tblFilter.has('jobs_lt') || _tblFilter.has('job_history_lt'));
+    const _needWt = !_isLtOnly && (!_tblFilter || _tblFilter.has('jobs_wt') || _tblFilter.has('job_history_wt'));
     if (!_needLt && !_needWt) return false;
+    const _needJobLt = _needLt && (!_tblFilter || _tblFilter.has('jobs_lt'));
+    const _needJobWt = _needWt && (!_tblFilter || _tblFilter.has('jobs_wt'));
+    const _needHistLt = _needLt && (!_tblFilter || _tblFilter.has('job_history_lt'));
+    const _needHistWt = _needWt && (!_tblFilter || _tblFilter.has('job_history_wt'));
 
     const parsedJobMs = window._lastJobDeltaSyncIso ? Date.parse(window._lastJobDeltaSyncIso) : NaN;
     const parsedHistMs = window._lastHistDeltaSyncIso ? Date.parse(window._lastHistDeltaSyncIso) : NaN;
@@ -3196,6 +3244,7 @@ async function syncDeltaSinceLastActive(reason = 'resume', force = false) {
         .limit(300);
       if (res?.error && (/washing_round/i.test(res.error.message || '') || res.error.code === '42703')) {
         window._supaHistMissingWashingRound = true;
+        if (typeof savePersistedSchemaFlag === 'function') savePersistedSchemaFlag('NO_WASHING_ROUND');
         res = await state.supabaseClient
           .from('job_history_wt')
           .select(DELTA_HIST_COLS_LT)
@@ -3207,16 +3256,16 @@ async function syncDeltaSinceLastActive(reason = 'resume', force = false) {
     };
 
     const [resJobLt, resJobWt, resHistLt, resHistWt] = await Promise.allSettled([
-      _needLt
+      _needJobLt
         ? state.supabaseClient.from('jobs_lt').select(SUPABASE_JOB_LIST_COLS).gte('updated_at', sinceJobIso).order('updated_at', { ascending: true }).limit(300)
         : Promise.resolve({ skipped: true, data: [], error: null }),
-      _needWt
+      _needJobWt
         ? state.supabaseClient.from('jobs_wt').select(SUPABASE_JOB_LIST_COLS).gte('updated_at', sinceJobIso).order('updated_at', { ascending: true }).limit(300)
         : Promise.resolve({ skipped: true, data: [], error: null }),
-      _needLt
+      _needHistLt
         ? state.supabaseClient.from('job_history_lt').select(DELTA_HIST_COLS_LT).gte('created_at', sinceHistIso).order('created_at', { ascending: false }).limit(300)
         : Promise.resolve({ skipped: true, data: [], error: null }),
-      _needWt
+      _needHistWt
         ? fetchWtHistDelta()
         : Promise.resolve({ skipped: true, data: [], error: null })
     ]);
@@ -3299,9 +3348,11 @@ function scheduleResumeRealtimeAndSync(reason = 'resume') {
     if (!isWsHealthy) {
       console.log('[Realtime DB] Menyambungkan ulang WebSocket (' + reason + ') + Delta Sync...');
       setupSupabaseRealtimeListener();
-      window._acNeedsFingerprintVerify = true;
-      if (state.activeTab === 'air-cleaner-monitor' && typeof loadAirCleanerFromSupabase === 'function') {
-        loadAirCleanerFromSupabase(false);
+      if (wasHiddenMs >= 300000 || reason === 'online') {
+        window._acNeedsFingerprintVerify = true;
+        if (state.activeTab === 'air-cleaner-monitor' && typeof loadAirCleanerFromSupabase === 'function') {
+          loadAirCleanerFromSupabase(false);
+        }
       }
       // Reconcile ringan langsung via Delta Catch-Up Sync; full reload hanya tiap >= 30 menit
       if (now - lastFetch >= 1800000 && typeof loadJobsFromSupabase === 'function') {
@@ -3312,10 +3363,17 @@ function scheduleResumeRealtimeAndSync(reason = 'resume') {
       return;
     }
 
-    // WebSocket diklaim 'joined': lindungi dari half-open/zombie 4G socket dengan delta catch-up ringan
-    const shouldCatchUp = (reason === 'online') || (reason === 'visible' && wasHiddenMs >= 3000) || (now - (window._lastDeltaSyncAt || 0) >= 60000);
-    if (shouldCatchUp) {
-      syncDeltaSinceLastActive(reason, reason === 'online' || wasHiddenMs >= 3000);
+    // Hemat Log Ingestion saat WebSocket sehat ('joined'):
+    // - Event 'focus' -> 0 HTTP request (sudah di-push Realtime)
+    // - Event 'visible' -> hanya delta catch-up jika layar mati/hidden >= 5 menit & cooldown >= 5 menit
+    // - Event 'online' -> tetap delta catch-up instan saat sinyal HP baru pulih
+    if (reason === 'focus') return;
+    if (reason === 'online') {
+      syncDeltaSinceLastActive(reason, true);
+      return;
+    }
+    if (reason === 'visible' && wasHiddenMs >= 300000 && (now - (window._lastDeltaSyncAt || 0) >= 300000)) {
+      syncDeltaSinceLastActive(reason, false);
     }
   }, 800);
 }
@@ -3711,6 +3769,18 @@ try {
       if (data && data.type === 'SCHEDULE_INFO_UPDATED' && data.row) {
         if (typeof _applyScheduleInfoRows === 'function') {
           _applyScheduleInfoRows([data.row]);
+        }
+        return;
+      }
+      if (data && data.type === 'INSPEKSI_SYNC') {
+        if (typeof window.applyInspeksiBroadcastPayload === 'function') {
+          window.applyInspeksiBroadcastPayload(data);
+        }
+        return;
+      }
+      if (data && data.type === 'WASH_CHECKLIST_SYNC') {
+        if (typeof window.handleWashChecklistBroadcast === 'function') {
+          window.handleWashChecklistBroadcast(data);
         }
         return;
       }

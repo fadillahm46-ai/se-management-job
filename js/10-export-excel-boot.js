@@ -2313,7 +2313,6 @@ async function handleVerifyForgotNrp(event) {
           nama: data[0].nama,
           role: data[0].role,
           jabatan: data[0].jabatan || 'Pegawai Tambang',
-          password: data[0].password,
           statusAktif: true
         };
         if (!state.masterUsers.some(u => (u.nrp || '').toLowerCase() === target.nrp.toLowerCase())) {
@@ -2420,49 +2419,44 @@ async function handleSaveNewPassword(event) {
 
   const targetNrp = (verifiedForgotUser.nrp || '').toLowerCase();
 
-  // 1. Perbarui password di state.masterUsers & verifiedForgotUser
-  verifiedForgotUser.password = newPass;
-  if (Array.isArray(state.masterUsers)) {
-    state.masterUsers.forEach(u => {
-      if ((u.nrp || '').toLowerCase() === targetNrp) {
-        u.password = newPass;
-      }
-    });
-  }
-
-  // 2. Simpan perubahan ke safeStorage (SE_REGISTERED_USERS)
-  try {
-    const savedUsers = JSON.parse(safeStorage.getItem('SE_REGISTERED_USERS') || '[]');
-    const existingIdx = savedUsers.findIndex(u => (u.nrp || '').toLowerCase() === targetNrp);
-    if (existingIdx >= 0) {
-      savedUsers[existingIdx].password = newPass;
-    } else {
-      savedUsers.push({
-        id: verifiedForgotUser.id || ('usr_' + Date.now()),
-        nrp: verifiedForgotUser.nrp,
-        nama: verifiedForgotUser.nama,
-        role: verifiedForgotUser.role,
-        jabatan: verifiedForgotUser.jabatan,
-        password: newPass,
-        statusAktif: true
-      });
-    }
-    safeStorage.setItem('SE_REGISTERED_USERS', JSON.stringify(savedUsers));
-  } catch (e) {
-    console.warn('[Forgot] Gagal simpan updated password ke safeStorage:', e);
-  }
-
-  // 3. Perbarui ke Supabase jika terhubung
+  // 1. Jangan simpan password plaintext ke state.masterUsers / SE_MASTER_USERS
+  // 2. Perbarui ke Supabase melalui RPC reset_user_password_by_nrp (dengan fallback aman)
   if (state.supabaseClient) {
     try {
-      await state.supabaseClient
-        .from('users')
-        .update({ password: newPass })
-        .ilike('nrp', verifiedForgotUser.nrp);
+      let rpcRes = null;
+      if (typeof state.supabaseClient.rpc === 'function') {
+        rpcRes = await state.supabaseClient.rpc('reset_user_password_by_nrp', {
+          p_nrp: verifiedForgotUser.nrp,
+          p_new_password: newPass
+        });
+      }
+      const rpcMissing = !rpcRes || (rpcRes.error && (
+        rpcRes.error.code === 'PGRST202' ||
+        rpcRes.error.code === '42883' ||
+        /reset_user_password_by_nrp|could not find the function|does not exist/i.test(String(rpcRes.error.message || ''))
+      ));
+      if (rpcMissing) {
+        await state.supabaseClient
+          .from('users')
+          .update({ password: newPass })
+          .ilike('nrp', verifiedForgotUser.nrp);
+      } else if (rpcRes.error) {
+        console.warn('[Forgot] Gagal reset password RPC:', rpcRes.error.message);
+      }
       console.log('[Forgot] Password baru terupdate di Supabase untuk:', verifiedForgotUser.nrp);
     } catch (e) {
       console.warn('[Forgot] Gagal update password di Supabase:', e);
     }
+  } else {
+    // Fallback offline-only untuk akun terdaftar lokal
+    try {
+      const savedUsers = JSON.parse(safeStorage.getItem('SE_REGISTERED_USERS') || '[]');
+      const existingIdx = savedUsers.findIndex(u => (u.nrp || '').toLowerCase() === targetNrp);
+      if (existingIdx >= 0) {
+        savedUsers[existingIdx].password = newPass;
+        safeStorage.setItem('SE_REGISTERED_USERS', JSON.stringify(savedUsers));
+      }
+    } catch (e) { }
   }
 
   showToast(`✓ Password baru untuk NRP ${verifiedForgotUser.nrp} berhasil disimpan! Silakan masuk.`, 'success');
