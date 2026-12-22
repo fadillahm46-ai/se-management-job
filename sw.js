@@ -1,7 +1,6 @@
-const CACHE_NAME = 'se-mine-ops-v249';
+const CACHE_NAME = 'se-mine-ops-v250';
 const ASSETS_TO_CACHE = [
   './',
-  './index.html',
   './manifest.json',
   './xlsx.full.min.js',
   './css/tailwind.min.css',
@@ -21,13 +20,28 @@ const ASSETS_TO_CACHE = [
   './js/12-inspeksi.js'
 ];
 
+async function toCleanResponse(response) {
+  if (!response || !response.redirected) return response;
+  const body = await response.clone().arrayBuffer();
+  const headers = new Headers(response.headers);
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(
         ASSETS_TO_CACHE.map((assetUrl) =>
           fetch(new Request(assetUrl, { cache: 'no-store' }))
-            .then((res) => (res && res.ok ? cache.put(assetUrl, res) : null))
+            .then(async (res) => {
+              if (!res || !res.ok) return null;
+              const cleanRes = await toCleanResponse(res);
+              return cache.put(assetUrl, cleanRes);
+            })
             .catch(() => null)
         )
       )
@@ -60,6 +74,40 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Navigasi HTML (termasuk /index.html dari PWA start_url lama):
+  // Network-First + bersihkan response redirected agar tidak pernah memicu ERR_FAILED
+  if (event.request.mode === 'navigate') {
+    const isRootHtml = (url.pathname === '/' || url.pathname === '/index.html');
+    const targetUrl = isRootHtml ? './' : event.request.url;
+    event.respondWith(
+      (async () => {
+        try {
+          const networkResponse = await fetch(targetUrl, {
+            cache: 'no-store',
+            redirect: 'follow'
+          });
+          if (networkResponse && networkResponse.ok) {
+            const cleanRes = await toCleanResponse(networkResponse);
+            if (isRootHtml) {
+              const cache = await caches.open(CACHE_NAME);
+              await cache.put('./', cleanRes.clone());
+            }
+            return cleanRes;
+          }
+        } catch (_) {
+          // Lanjut ke fallback cache di bawah saat offline / jaringan gagal
+        }
+        const cache = await caches.open(CACHE_NAME);
+        const cached = (await cache.match('./')) || (await cache.match('./index.html'));
+        if (cached) {
+          return toCleanResponse(cached);
+        }
+        return Response.error();
+      })()
+    );
+    return;
+  }
+
   // Vendor statis besar: Cache-First (0 unduh ulang setiap buka web di sinyal 4G lapangan)
   const isImmutableVendor = (
     url.pathname.endsWith('/xlsx.full.min.js') ||
@@ -71,7 +119,7 @@ self.addEventListener('fetch', (event) => {
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
         return fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.status === 200 && !networkResponse.redirected) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
           }
@@ -86,14 +134,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(event.request).then((cached) => {
-        const fetchPromise = fetch(new Request(event.request, { cache: 'no-store' }))
+        const fetchPromise = fetch(new Request(event.request.url, { cache: 'no-store' }))
           .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
+            if (networkResponse && networkResponse.status === 200 && !networkResponse.redirected) {
               cache.put(event.request, networkResponse.clone());
             }
             return networkResponse;
           })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
         return cached || fetchPromise;
       })
     )
