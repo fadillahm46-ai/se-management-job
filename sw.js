@@ -1,4 +1,4 @@
-const CACHE_NAME = 'se-mine-ops-v250';
+const CACHE_NAME = 'se-mine-ops-v253';
 const ASSETS_TO_CACHE = [
   './',
   './manifest.json',

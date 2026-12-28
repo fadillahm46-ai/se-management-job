@@ -3043,6 +3043,82 @@ function _getSchUploadMeta(cat = _schUploadActiveCat) {
   return SCH_UPLOAD_CAT_META.aircleaner;
 }
 
+function getWncMiningWeekBounds(dateStr) {
+  const clean = String(dateStr || '').split('T')[0];
+  const dObj = clean ? new Date(clean + 'T00:00:00') : new Date();
+  if (typeof getMiningWeekRange === 'function') {
+    return getMiningWeekRange(isNaN(dObj.getTime()) ? new Date() : dObj);
+  }
+  const d = isNaN(dObj.getTime()) ? new Date() : dObj;
+  const day = d.getDay();
+  const sun = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+  const sat = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day + 6);
+  const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return { startDate: fmt(sun), endDate: fmt(sat) };
+}
+
+function formatWncShortDate(dateStr, omitYear = false) {
+  const clean = String(dateStr || '').split('T')[0];
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return clean || '-';
+  return omitYear ? `${m[3]}/${m[2]}` : `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function _pickBetterWncConflict(cur, cand) {
+  if (!cur) return cand;
+  if (cand.isSameDay && !cur.isSameDay) return cand;
+  if (!cand.isSameDay && cur.isSameDay) return cur;
+  if (cand.isHistory && !cur.isHistory) return cand;
+  if (!cand.isHistory && cur.isHistory) return cur;
+  return cand.date < cur.date ? cand : cur;
+}
+
+function findWashingNonCoalConflictInWeek(noLambung, targetDateStr, options = {}) {
+  const cleanUnit = String(noLambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const cleanDate = String(targetDateStr || '').split('T')[0];
+  if (!cleanUnit || !cleanDate) return null;
+
+  const { startDate, endDate } = getWncMiningWeekBounds(cleanDate);
+  const excludeId = options && options.excludeId ? String(options.excludeId) : '';
+  let best = null;
+
+  const checkRecord = (j, isHistory) => {
+    if (!j) return;
+    const jidRaw = String(j.id || j.job_id || '');
+    if (excludeId && jidRaw === excludeId) return;
+    const c = String(j.cat || '').toLowerCase().trim();
+    const jidUp = jidRaw.toUpperCase();
+    if (!(c === 'non_coal' || c === 'noncoal' || c === 'wnc' || jidUp.includes('-WNC-'))) return;
+
+    const rawStatus = String(j.status_final || j.status || '').toUpperCase().trim();
+    if (rawStatus === 'CANCEL' || rawStatus === 'CANCELLED') return;
+
+    const jDate = String(j.tanggal_rencana || j.tanggal || j.tanggal_eksekusi || '').split('T')[0];
+    if (!jDate || jDate < startDate || jDate > endDate) return;
+
+    const nl = String(j.noLambung || j.no_lambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (nl !== cleanUnit) return;
+
+    const cand = {
+      date: jDate,
+      status: rawStatus || 'scheduled',
+      isHistory: Boolean(isHistory),
+      isSameDay: jDate === cleanDate,
+      id: jidRaw
+    };
+    best = _pickBetterWncConflict(best, cand);
+  };
+
+  (state.watertruckState?.jobs || []).forEach((j) => checkRecord(j, false));
+  if (window.globalDataCache && window.globalDataCache.jobs) {
+    window.globalDataCache.jobs.forEach((j) => checkRecord(j, false));
+  }
+  (state.jobHistory || []).forEach((j) => checkRecord(j, true));
+
+  return best;
+}
+window.findWashingNonCoalConflictInWeek = findWashingNonCoalConflictInWeek;
+
 function syncAcSchUploadButtonVisibility() {
   const isAdmin = isAdminOrPlanner();
 
@@ -3526,6 +3602,8 @@ function recomputeAcSchUploadPreview() {
 
   // Cek unit yang sudah ada di kategori target & lookup SCH Big Digger (untuk LT) pada tanggal yang sama
   const existingCatUnitsOnDate = new Set();
+  const existingNonCoalWeekMap = new Map();
+  const weekBounds = (meta.cat === 'non_coal') ? getWncMiningWeekBounds(targetDate) : null;
   const bigDiggerArmadaMap = new Map();
   const existingLoadMap = new Map();
   const bumpLoad = (loadMap, cluster, shift, armada) => {
@@ -3543,14 +3621,29 @@ function recomputeAcSchUploadPreview() {
     return (c === 'non_coal' || c === 'noncoal' || c === 'wnc' || jid.includes('-WNC-'));
   };
 
-  const scanExistingJobs = (j) => {
+  const scanExistingJobs = (j, isHistorySource = false) => {
     if (!j) return;
     const jDate = String(j.tanggal_rencana || j.tanggal || j.tanggal_eksekusi || '').split('T')[0];
-    if (jDate !== targetDate) return;
     const c = String(j.cat || '').toLowerCase().trim();
     const jid = String(j.id || j.job_id || '').toUpperCase();
     const nl = String(j.noLambung || j.no_lambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!nl) return;
+
+    // Khusus Washing Non-Coal: deteksi duplikat dalam 1 Mining Week (Minggu–Sabtu)
+    if (meta.cat === 'non_coal' && weekBounds && isTargetCatJob(c, jid) && jDate >= weekBounds.startDate && jDate <= weekBounds.endDate) {
+      const rawStatus = String(j.status_final || j.status || '').toUpperCase().trim();
+      if (rawStatus !== 'CANCEL' && rawStatus !== 'CANCELLED') {
+        const cand = {
+          date: jDate,
+          status: rawStatus || 'scheduled',
+          isHistory: Boolean(isHistorySource),
+          isSameDay: jDate === targetDate
+        };
+        existingNonCoalWeekMap.set(nl, _pickBetterWncConflict(existingNonCoalWeekMap.get(nl), cand));
+      }
+    }
+
+    if (jDate !== targetDate) return;
 
     // A. Catat unit kategori target yang sudah terdaftar + beban armada eksisting
     if (isTargetCatJob(c, jid)) {
@@ -3575,11 +3668,11 @@ function recomputeAcSchUploadPreview() {
     }
   };
   if (meta.targetType === 'WT') {
-    (state.watertruckState?.jobs || []).forEach(scanExistingJobs);
+    (state.watertruckState?.jobs || []).forEach((j) => scanExistingJobs(j, false));
   } else {
-    (state.lubetruckState?.jobs || []).forEach(scanExistingJobs);
+    (state.lubetruckState?.jobs || []).forEach((j) => scanExistingJobs(j, false));
   }
-  (state.jobHistory || []).forEach(scanExistingJobs);
+  (state.jobHistory || []).forEach((j) => scanExistingJobs(j, true));
 
   // Tahap 1: Resolve metadata unit & aturan prioritas (LT: LT2541 & Big Digger; WT: langsung ke bagi rata WT)
   const draftRows = _acSchUploadRawUnits.map((rawItem, idx) => {
@@ -3604,7 +3697,12 @@ function recomputeAcSchUploadPreview() {
       finalCluster = meta.allowRomCluster ? 'ROM' : 'Selatan';
     }
     const finalLokasi = matchedMaster?.lokasi || 'Pit Area';
-    const isDuplicate = existingCatUnitsOnDate.has(finalCompact);
+    const sameDayDup = existingCatUnitsOnDate.has(finalCompact);
+    const weekConflict = (meta.cat === 'non_coal' && !sameDayDup) ? (existingNonCoalWeekMap.get(finalCompact) || null) : null;
+    const isDuplicate = sameDayDup || Boolean(weekConflict);
+    const duplicateReason = sameDayDup
+      ? 'Sudah di SCH'
+      : (weekConflict ? `Double Week (${formatWncShortDate(weekConflict.date, true)})` : '');
 
     let assignedArmada = '';
     let assignRule = '';
@@ -3649,6 +3747,7 @@ function recomputeAcSchUploadPreview() {
       tanggal: targetDate,
       inMaster: Boolean(matchedMaster),
       isDuplicate,
+      duplicateReason,
       selected: !isDuplicate
     };
   });
@@ -3785,7 +3884,7 @@ function renderAcSchUploadPreviewTable() {
   if (tbodyEl) {
     tbodyEl.innerHTML = _acSchUploadPreviewRows.map((r, i) => {
       const statusBadge = r.isDuplicate
-        ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Sudah di SCH</span>'
+        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${escapeHtml(r.duplicateReason || 'Sudah di SCH')}</span>`
         : (r.inMaster
           ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Siap (Master)</span>'
           : '<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold">Baru (Non-Master)</span>');
@@ -3842,13 +3941,37 @@ async function confirmUploadSchAirCleaner() {
   }
 
   try {
-    const targetDate = chosen[0].tanggal;
     const isWtTarget = (meta.targetType === 'WT');
+    let finalChosen = chosen;
+    let skippedWeekDupCount = 0;
+    if (meta.cat === 'non_coal') {
+      const seenUnits = new Set();
+      finalChosen = chosen.filter((row) => {
+        const cleanU = String(row.noLambung || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!cleanU || seenUnits.has(cleanU)) {
+          skippedWeekDupCount++;
+          return false;
+        }
+        const conflict = findWashingNonCoalConflictInWeek(row.noLambung, row.tanggal);
+        if (conflict) {
+          skippedWeekDupCount++;
+          return false;
+        }
+        seenUnits.add(cleanU);
+        return true;
+      });
+      if (finalChosen.length === 0) {
+        showToast('Semua unit terpilih sudah terdaftar di SCH Washing Non-Coal pada minggu yang sama.', 'warning', 6000);
+        updateAcSchUploadFooter();
+        return;
+      }
+    }
+    const targetDate = finalChosen[0].tanggal;
     const batchRows = [];
     const newJobs = [];
     const nowIso = new Date().toISOString();
 
-    chosen.forEach((row) => {
+    finalChosen.forEach((row) => {
       const baseObj = {
         cat: meta.cat,
         targetType: meta.targetType,
@@ -3929,17 +4052,18 @@ async function confirmUploadSchAirCleaner() {
 
     if (typeof saveDatabaseSync === 'function') saveDatabaseSync();
 
+    const skipWeekNote = skippedWeekDupCount > 0 ? ` (${skippedWeekDupCount} dilewati karena sudah ada di minggu yang sama)` : '';
     // Kirim 1 BATCH UPSERT ke tabel fisik jobs_lt / jobs_wt (hemat Log Ingestion!)
     if (state.supabaseClient && typeof batchUpsertJobsToSupabase === 'function') {
       const { error } = await batchUpsertJobsToSupabase(batchRows);
       if (error) {
         console.warn(`[Upload ${meta.label} Supabase Warn]`, error);
-        showToast(`${newJobs.length} unit ditambahkan lokal, namun sinkron Supabase terkendala: ${error.message}`, 'warning');
+        showToast(`${newJobs.length} unit ditambahkan lokal${skipWeekNote}, namun sinkron Supabase terkendala: ${error.message}`, 'warning');
       } else {
-        showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke ${meta.label} (${targetDate})!`, 'success');
+        showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke ${meta.label} (${targetDate})!${skipWeekNote}`, skippedWeekDupCount > 0 ? 'warning' : 'success');
       }
     } else {
-      showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke ${meta.label} (${targetDate})!`, 'success');
+      showToast(`Berhasil mendaftarkan ${newJobs.length} unit ke ${meta.label} (${targetDate})!${skipWeekNote}`, skippedWeekDupCount > 0 ? 'warning' : 'success');
     }
 
     if (isWtTarget) {
@@ -4637,6 +4761,7 @@ function handleSaveNewJob(e) {
   }
 
   // 1. Auto-Generate Jadwal 1 Bulan Penuh jika toggle aktif
+  const isNonCoalAdd = isWt && ['non_coal', 'noncoal', 'wnc'].includes(normCatForGen);
   if (shouldGenerateMonth && typeof generateMonthlySchedule === 'function') {
     const monthKey = targetDate.slice(0, 7);
     const monthlyJobs = generateMonthlySchedule(baseJob, monthKey, state.masterUnits);
@@ -4656,9 +4781,21 @@ function handleSaveNewJob(e) {
       let addedOrUpdatedCount = 0;
       let skippedCrossCatCount = 0;
       const skippedCrossCatIds = new Set();
+      let skippedWeeklyDupCount = 0;
+      const skippedWeeklyDupIds = new Set();
+      const skippedWeeklyDupDates = [];
       monthlyJobs.forEach(nj => {
         if (typeof isJobAlreadyClosedInHistory === 'function' && isJobAlreadyClosedInHistory(nj, state.jobHistory)) {
           return; // Jangan buat ulang job untuk tanggal yang sudah berstatus selesai di Riwayat
+        }
+        if (isNonCoalAdd && typeof findWashingNonCoalConflictInWeek === 'function') {
+          const weekConflict = findWashingNonCoalConflictInWeek(nj.noLambung, nj.tanggal, { excludeId: nj.id });
+          if (weekConflict && !weekConflict.isSameDay) {
+            skippedWeeklyDupCount++;
+            skippedWeeklyDupIds.add(String(nj.id));
+            skippedWeeklyDupDates.push(formatWncShortDate(weekConflict.date, true));
+            return; // Cegah double SCH Washing Non-Coal di hari lain pada Mining Week yang sama
+          }
         }
         const existingCached = existingIds.has(nj.id)
           ? targetArray.find(item => item.id === nj.id)
@@ -4703,8 +4840,8 @@ function handleSaveNewJob(e) {
         const batchRows = [];
         monthlyJobs.forEach(job => {
           const targetId = String(job.id);
-          if (skippedCrossCatIds.has(targetId)) {
-            return; // Jangan timpa jadwal kategori lain yang ber-ID sama di Supabase
+          if (skippedCrossCatIds.has(targetId) || skippedWeeklyDupIds.has(targetId)) {
+            return; // Jangan timpa jadwal kategori lain atau buat double SCH 1 week di Supabase
           }
           if (typeof isJobAlreadyClosedInHistory === 'function' && isJobAlreadyClosedInHistory(job, state.jobHistory)) {
             return; // Cegah insert baris zombie untuk tanggal/shift/putaran yang sudah ditutup di Riwayat
@@ -4757,9 +4894,16 @@ function handleSaveNewJob(e) {
         }
       }
       toggleModal('modal-add-job', false);
+      const uniqueDupDates = Array.from(new Set(skippedWeeklyDupDates));
+      const weeklyDupNote = skippedWeeklyDupCount > 0
+        ? ` (${skippedWeeklyDupCount} minggu dilewati karena unit sudah terjadwal Washing Non-Coal pada minggu yang sama: ${uniqueDupDates.join(', ')})`
+        : '';
       if (addedOrUpdatedCount > 0) {
         const conflictNote = skippedCrossCatCount > 0 ? ` (${skippedCrossCatCount} hari dilewati karena bentrok ID dengan kategori lain)` : '';
-        showToast(`Jadwal 1 bulan penuh (${addedOrUpdatedCount} hari penugasan) berhasil dibentuk untuk unit ${noLambung}!${conflictNote}`, skippedCrossCatCount > 0 ? 'warning' : 'success');
+        const hasWarn = (skippedCrossCatCount > 0 || skippedWeeklyDupCount > 0);
+        showToast(`Jadwal 1 bulan penuh (${addedOrUpdatedCount} hari penugasan) berhasil dibentuk untuk unit ${noLambung}!${conflictNote}${weeklyDupNote}`, hasWarn ? 'warning' : 'success', hasWarn ? 6500 : undefined);
+      } else if (skippedWeeklyDupCount > 0) {
+        showToast(`Unit ${noLambung} dilewati (${skippedWeeklyDupCount} minggu) karena sudah terjadwal Washing Non-Coal pada minggu yang sama (${uniqueDupDates.join(', ')}). Hapus jadwal lama terlebih dahulu jika ingin memindahkan harinya.`, 'warning', 6500);
       } else if (skippedCrossCatCount > 0) {
         showToast(`Unit ${noLambung} dilewati (${skippedCrossCatCount} hari) karena sudah terdaftar pada kategori jadwal lain dengan ID yang sama. Hapus dari kategori lama terlebih dahulu agar tidak saling menimpa.`, 'warning', 6000);
       } else {
@@ -4771,6 +4915,13 @@ function handleSaveNewJob(e) {
   }
 
   // 2. Single Day Job (Fallback jika toggle dimatikan)
+  if (isNonCoalAdd && typeof findWashingNonCoalConflictInWeek === 'function') {
+    const weekConflict = findWashingNonCoalConflictInWeek(noLambung, targetDate);
+    if (weekConflict) {
+      showToast(`Unit ${noLambung} sudah terdaftar di SCH Washing Non-Coal pada minggu ini (${formatWncShortDate(weekConflict.date)}). Hapus jadwal lama terlebih dahulu jika ingin memindahkan harinya!`, 'warning', 6500);
+      return;
+    }
+  }
   const catKey = (typeof getScheduleCategoryKey === 'function') ? getScheduleCategoryKey(baseJob.cat, isWt) : (isWt ? 'coal' : 'small');
   baseJob.id = (typeof generateScheduleJobId === 'function') ? generateScheduleJobId(baseJob, baseJob.tanggal, baseJob.shift, baseJob.washingRound) : (isWt ? ('WT-SCH-' + (baseJob.tanggal || '').replace(/-/g, '') + '-' + noLambung + '-' + catKey + '-S' + baseJob.shift) : ('LT-SCH-' + (baseJob.tanggal || '').replace(/-/g, '') + '-' + noLambung + '-' + catKey + '-S' + baseJob.shift));
 

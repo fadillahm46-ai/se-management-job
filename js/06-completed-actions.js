@@ -4739,9 +4739,16 @@ function openAchForm() {
   const unitLabel = document.getElementById('ach-form-unit-label');
   const formTitle = document.getElementById('ach-form-title');
   const submitBtn = document.getElementById('ach-form-submit-btn');
-  const unitType = getUnitTypeFromMaster(job.noLambung, job.typeUnit || 'Unit');
-
-  if (unitLabel) unitLabel.textContent = `Unit: ${job.noLambung} (${unitType}) • ${job.lokasi} ${isJobRequest ? '• [Job Request]' : ''}`;
+  if (unitLabel) {
+    const safeText = (v) => (typeof escapeHtml === 'function' ? escapeHtml(v) : String(v || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+    const unitCode = String(job.noLambung || '').trim();
+    const unitLoc = String(job.lokasi || '').trim();
+    const htmlParts = [];
+    if (unitCode) htmlParts.push(`<span class="text-slate-950 font-bold">${safeText(unitCode)}</span>`);
+    if (unitLoc) htmlParts.push(`<span class="text-slate-400 font-semibold">${safeText(unitLoc)}</span>`);
+    if (isJobRequest) htmlParts.push('<span class="text-slate-400 font-semibold">[Job Request]</span>');
+    unitLabel.innerHTML = htmlParts.length ? htmlParts.join(' ') : '-';
+  }
 
   // Prefill Lokasi & Cluster Aktual untuk MP di lapangan
   const achClusterSel = document.getElementById('ach-cluster');
