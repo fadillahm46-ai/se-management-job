@@ -726,7 +726,7 @@ select option {
 }
 
 /* ========================================================================== */
-/* UTILITAS TAILWIND TAMBAHAN HASIL AUDIT v254 (44 class yang hilang)         */
+/* UTILITAS TAILWIND TAMBAHAN HASIL AUDIT v254/v255 (Responsive-Safe Cascade) */
 /* ========================================================================== */
 .h-20 { height: 5rem; }
 .h-72 { height: 18rem; }
@@ -735,12 +735,29 @@ select option {
 .right-1 { right: 0.25rem; }
 .min-w-\[200px\] { min-width: 200px; }
 .min-w-\[640px\] { min-width: 640px; }
-.h-\[calc\(100dvh-335px\)\] { height: calc(100dvh - 335px); }
-.w-\[17\%\] { width: 17%; }
-.w-\[23\%\] { width: 23%; }
+
+/* Mobile-only agar tidak menimpa md:w-[...] dan md:h-[...] di mode desktop */
+@media (max-width: 767px) {
+  .h-\[calc\(100dvh-335px\)\] { height: calc(100dvh - 335px); }
+  .w-\[17\%\] { width: 17%; }
+  .w-\[23\%\] { width: 23%; }
+}
 
 @media (min-width: 640px) {
   .sm\:h-72 { height: 18rem; }
+}
+
+@media (min-width: 768px) {
+  .md\:w-\[4\%\] { width: 4%; }
+  .md\:w-\[5\%\] { width: 5%; }
+  .md\:w-\[17\%\] { width: 17%; }
+  .md\:w-\[20\%\] { width: 20%; }
+  .md\:w-\[22\%\] { width: 22%; }
+  .md\:w-\[23\%\] { width: 23%; }
+  .md\:w-\[24\%\] { width: 24%; }
+  .md\:w-\[25\%\] { width: 25%; }
+  .md\:h-\[calc\(100vh-114px\)\] { height: calc(100vh - 114px); }
+  .md\:min-h-\[calc\(100vh-114px\)\] { min-height: calc(100vh - 114px); }
 }
 
 /* Background hex custom */
