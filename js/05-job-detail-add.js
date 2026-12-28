@@ -4668,6 +4668,10 @@ window.selectAddJobUnit = selectAddJobUnit;
 
 function handleSaveNewJob(e) {
   if (e && e.preventDefault) e.preventDefault();
+  if (typeof isAdminOrPlanner === 'function' && !isAdminOrPlanner()) {
+    showToast('Akses ditolak: Hanya Admin/Planner yang dapat menambah jadwal.', 'warning');
+    return;
+  }
 
   const waktuInpVal = document.getElementById('add-job-waktu')?.value?.trim();
   const detectedShift = (typeof detectShiftFromTimeString === 'function') ? detectShiftFromTimeString(waktuInpVal) : null;

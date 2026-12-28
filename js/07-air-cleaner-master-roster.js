@@ -4569,16 +4569,7 @@ async function syncClusterAssignedFromMasterArmada(skipSupabaseUpsert = true) {
 
   safeStorage.setItem('SE_CLUSTER_LT', JSON.stringify(state.clusterLtAssigned));
   safeStorage.setItem('SE_CLUSTER_WT', JSON.stringify(state.clusterWtAssigned));
-
-  // Sinkronisasi otomatis ke Supabase armada_clusters jika online
-  if (!skipSupabaseUpsert && state.supabaseClient && upsertPayload.length > 0) {
-    try {
-      await state.supabaseClient.from('armada_clusters').upsert(upsertPayload, { onConflict: 'cluster_name,armada_type' });
-      console.log('[Supabase Sync] armada_clusters sukses disinkronkan dari master_armada!');
-    } catch (err) {
-      console.error('[Supabase Sync] Gagal upsert armada_clusters:', err);
-    }
-  }
+  // Catatan Audit: tabel legacy armada_clusters sudah dihapus (HTTP 404); sumber kebenaran cluster ada di master_armada.cluster.
 
   // Re-render UI jadwal jika sedang aktif
   if (typeof renderLtScheduleTable === 'function' && (state.activeTab === 'lt-schedule' || state.activeTab === 'schedule-lt')) renderLtScheduleTable();

@@ -126,6 +126,7 @@ $$;
 
 -- ------------------------------------------------------------------------------
 -- 4. RPC RESET KATA SANDI BERDASARKAN NRP (UNTUK FORM LUPA PASSWORD)
+--    DIPERKETAT: Akun Admin & Planner diblokir dari reset publik!
 -- ------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.reset_user_password_by_nrp(
     p_nrp TEXT,
@@ -137,10 +138,26 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+    v_role TEXT;
     v_updated INTEGER;
 BEGIN
     IF LENGTH(TRIM(COALESCE(p_new_password, ''))) < 4 THEN
         RETURN jsonb_build_object('ok', FALSE, 'message', 'Password baru minimal 4 karakter!');
+    END IF;
+
+    SELECT LOWER(TRIM(COALESCE(u.role, '')))
+    INTO v_role
+    FROM public.users u
+    WHERE LOWER(TRIM(u.nrp)) = LOWER(TRIM(COALESCE(p_nrp, '')))
+      AND COALESCE(u.status_aktif, TRUE) = TRUE
+    LIMIT 1;
+
+    IF v_role IS NULL THEN
+        RETURN jsonb_build_object('ok', FALSE, 'message', 'NRP tidak ditemukan atau akun tidak aktif.');
+    END IF;
+
+    IF v_role IN ('admin', 'planner') THEN
+        RETURN jsonb_build_object('ok', FALSE, 'message', 'Reset password akun Admin/Planner hanya dapat dilakukan oleh Administrator.');
     END IF;
 
     UPDATE public.users u
@@ -157,7 +174,102 @@ BEGIN
 END;
 $$;
 
+-- ------------------------------------------------------------------------------
+-- 5. TUTUP AKSES BACA KOLOM public.users.password DARI anon & authenticated
+--    (Frontend sudah memakai SUPABASE_USER_COLS tanpa kolom password & RPC login!)
+-- ------------------------------------------------------------------------------
+REVOKE SELECT ON public.users FROM anon, authenticated;
+GRANT SELECT (id, nrp, nama, role, jabatan, no_wa, status_aktif, created_at, updated_at)
+    ON public.users TO anon, authenticated;
+
+-- ------------------------------------------------------------------------------
+-- 6. RPC DELTA SYNC TUNGGAL (4 HTTP GET -> 1 HTTP REQUEST, HEMAT 75% LOG)
+-- ------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.get_delta_sync(
+    p_since_job TIMESTAMPTZ,
+    p_since_hist TIMESTAMPTZ,
+    p_scope TEXT DEFAULT 'all'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_scope TEXT := LOWER(TRIM(COALESCE(p_scope, 'all')));
+    v_jobs_lt JSONB := '[]'::JSONB;
+    v_jobs_wt JSONB := '[]'::JSONB;
+    v_hist_lt JSONB := '[]'::JSONB;
+    v_hist_wt JSONB := '[]'::JSONB;
+BEGIN
+    IF v_scope <> 'wt' THEN
+        SELECT COALESCE(jsonb_agg(t), '[]'::JSONB) INTO v_jobs_lt
+        FROM (
+            SELECT id, job_type, cat, tanggal, shift, washing_round, cluster, waktu_rencana,
+                   type_unit, no_lambung, lokasi, armada_unit, opt_name, mp1, mp2,
+                   jam_start, jam_end, durasi, hm_start, hm_end, hm_stop, hm_ready,
+                   status, is_pending, keterangan, service_notes, bd_notes,
+                   non_ach_category, non_ach_reason, ada_operator, unit_turun, unit_swing,
+                   kondisi, carry_count, original_date, pemesan, created_by, created_at, updated_at
+            FROM public.jobs_lt
+            WHERE updated_at >= p_since_job
+            ORDER BY updated_at ASC
+            LIMIT 300
+        ) t;
+
+        SELECT COALESCE(jsonb_agg(t), '[]'::JSONB) INTO v_hist_lt
+        FROM (
+            SELECT id, no_lambung, type_unit, cat, job_type, tanggal_rencana, shift_rencana,
+                   waktu_rencana, cluster, lokasi, armada_unit, opt_name, mp1, mp2,
+                   tanggal_eksekusi, jam_start, jam_end, durasi, hm_start, hm_end, hm_stop, hm_ready,
+                   status_final, keterangan, non_ach_category, non_ach_reason, created_at
+            FROM public.job_history_lt
+            WHERE created_at >= p_since_hist
+            ORDER BY created_at DESC
+            LIMIT 300
+        ) t;
+    END IF;
+
+    IF v_scope <> 'lt' THEN
+        SELECT COALESCE(jsonb_agg(t), '[]'::JSONB) INTO v_jobs_wt
+        FROM (
+            SELECT id, job_type, cat, tanggal, shift, washing_round, cluster, waktu_rencana,
+                   type_unit, no_lambung, lokasi, armada_unit, opt_name, mp1, mp2,
+                   jam_start, jam_end, durasi, hm_start, hm_end, hm_stop, hm_ready,
+                   status, is_pending, keterangan, service_notes, bd_notes,
+                   non_ach_category, non_ach_reason, ada_operator, unit_turun, unit_swing,
+                   kondisi, carry_count, original_date, pemesan, created_by, created_at, updated_at
+            FROM public.jobs_wt
+            WHERE updated_at >= p_since_job
+            ORDER BY updated_at ASC
+            LIMIT 300
+        ) t;
+
+        SELECT COALESCE(jsonb_agg(t), '[]'::JSONB) INTO v_hist_wt
+        FROM (
+            SELECT id, no_lambung, type_unit, cat, job_type, washing_round, tanggal_rencana, shift_rencana,
+                   waktu_rencana, cluster, lokasi, armada_unit, opt_name, mp1, mp2,
+                   ada_operator, unit_turun, unit_swing, tanggal_eksekusi, jam_start, jam_end,
+                   durasi, hm_start, hm_end, hm_stop, hm_ready,
+                   status_final, keterangan, non_ach_category, non_ach_reason, created_at
+            FROM public.job_history_wt
+            WHERE created_at >= p_since_hist
+            ORDER BY created_at DESC
+            LIMIT 300
+        ) t;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'jobs_lt', v_jobs_lt,
+        'jobs_wt', v_jobs_wt,
+        'job_history_lt', v_hist_lt,
+        'job_history_wt', v_hist_wt
+    );
+END;
+$$;
+
 -- Berikan izin eksekusi ke role anon & authenticated
 GRANT EXECUTE ON FUNCTION public.verify_user_login(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.change_user_password(TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reset_user_password_by_nrp(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_delta_sync(TIMESTAMPTZ, TIMESTAMPTZ, TEXT) TO anon, authenticated;

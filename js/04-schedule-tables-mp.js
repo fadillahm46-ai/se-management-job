@@ -516,20 +516,20 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
                 <input type="checkbox" ${state.selectedSchedJobIds.has(job.id) ? 'checked' : ''} onchange="toggleSelectSchedJobRow('${job.id}', this.checked, 'LT')" class="rounded border-slate-300 text-brand-600 cursor-pointer">
               </td>
             ` : ''}
-            <td class="${isMp ? 'hidden md:table-cell' : ''} py-1 px-1 md:py-1.5 md:px-1.5 font-mono text-[9px] md:text-[9.5px] font-semibold text-slate-700 break-words">${job.waktu || '08:00 s/d 08:30'}</td>
+            <td class="${isMp ? 'hidden md:table-cell' : ''} py-1 px-1 md:py-1.5 md:px-1.5 font-mono text-[9px] md:text-[9.5px] font-semibold text-slate-700 break-words">${escapeHtml(job.waktu || '08:00 s/d 08:30')}</td>
             <td class="py-1 px-1 md:py-1.5 md:px-1.5 break-words">
               <div class="flex items-center flex-wrap gap-1">
-                <button type="button" onclick="openJobDetailModal('${job.id}')" class="font-black text-slate-950 font-mono hover:text-emerald-700 text-left cursor-pointer text-[11.5px] sm:text-[12px] leading-snug tracking-normal">
-                  ${job.noLambung}
+                <button type="button" onclick="openJobDetailModal('${escapeHtml(job.id)}')" class="font-black text-slate-950 font-mono hover:text-emerald-700 text-left cursor-pointer text-[11.5px] sm:text-[12px] leading-snug tracking-normal">
+                  ${escapeHtml(job.noLambung)}
                 </button>
                 ${isDoubleInput ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black font-sans ml-0.5 tracking-tight shadow-2xs cursor-default" title="Peringatan: Unit ini terdaftar lebih dari satu kali pada jadwal ini">(Double Input)</span>` : ''}
                 ${hasAcJob ? `<span class="inline-flex items-center px-1 py-0.2 rounded bg-blue-50 text-blue-600 border border-blue-200 text-[8px] font-bold font-sans ml-1 tracking-tight shadow-2xs cursor-default" title="Unit ini juga memiliki jadwal Clean Air Cleaner hari ini">+ AC</span>` : ''}
                 ${hasGrsJob ? `<span class="inline-flex items-center px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-300 text-[8px] font-black font-sans ml-0.5 tracking-tight shadow-2xs cursor-default" title="Unit ini berbarengan dengan jadwal Greasing (Big Digger / Small Track) hari ini">+ GRS</span>` : ''}
               </div>
-              ${isAdmin ? `<span class="text-[7.5px] sm:text-[8px] font-bold text-slate-400 block uppercase tracking-wider leading-tight mt-0.5">${unitType}</span>` : ''}
+              ${isAdmin ? `<span class="text-[7.5px] sm:text-[8px] font-bold text-slate-400 block uppercase tracking-wider leading-tight mt-0.5">${escapeHtml(unitType)}</span>` : ''}
             </td>
             <td class="py-1 px-1 md:py-1.5 md:px-1.5 break-words">
-              <span class="text-[9px] md:text-[9.5px] text-slate-950 font-bold uppercase leading-tight block">${job.lokasi || '-'}</span>
+              <span class="text-[9px] md:text-[9.5px] text-slate-950 font-bold uppercase leading-tight block">${escapeHtml(job.lokasi || '-')}</span>
             </td>
             ${showCleaningCol ? `
               <td class="py-1 px-1 md:py-1.5 md:px-1.5 text-center align-middle whitespace-nowrap">
@@ -706,22 +706,22 @@ ${isAdmin ? `<span class="mt-1 block">Klik <b>+ Tambah Unit</b> untuk menambahka
               </td>
             ` : ''}
             <td class="${isMp ? 'hidden md:table-cell' : ''} py-1 px-1 md:py-1.5 md:px-1.5 font-mono text-[9px] md:text-[9.5px] font-semibold text-slate-700 break-words">
-              <div>${job.waktu || '07:00 s/d 07:15'}</div>
+              <div>${escapeHtml(job.waktu || '07:00 s/d 07:15')}</div>
               ${isPendingJob ? `<span class="inline-block mt-0.5 px-1 py-0.2 rounded text-[8px] font-extrabold bg-amber-200/80 text-amber-950 uppercase tracking-tighter">PENDING S1</span>` : ''}
             </td>
             <td class="py-1 px-1 md:py-1.5 md:px-1.5 break-words">
               <div class="flex items-center flex-wrap gap-1">
-                <button type="button" onclick="openJobDetailModal('${job.id}')" class="font-black text-slate-950 font-mono hover:text-emerald-700 text-left cursor-pointer text-[11.5px] sm:text-[12px] leading-snug tracking-normal">
-                  ${job.noLambung}
+                <button type="button" onclick="openJobDetailModal('${escapeHtml(job.id)}')" class="font-black text-slate-950 font-mono hover:text-emerald-700 text-left cursor-pointer text-[11.5px] sm:text-[12px] leading-snug tracking-normal">
+                  ${escapeHtml(job.noLambung)}
                 </button>
                 ${isDoubleInput ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black font-sans ml-0.5 tracking-tight shadow-2xs cursor-default" title="Peringatan: Unit ini terdaftar lebih dari satu kali pada jadwal shift ini">(Double Input)</span>` : ''}
                 ${hasAcJob ? `<span class="inline-flex items-center px-1 py-0.2 rounded bg-blue-50 text-blue-600 border border-blue-200 text-[8px] font-bold font-sans ml-1 tracking-tight shadow-2xs cursor-default" title="Unit ini juga memiliki jadwal Clean Air Cleaner hari ini">+ AC</span>` : ''}
                 ${isPendingJob ? `<span class="md:hidden inline-flex items-center px-1 py-0.2 rounded bg-amber-200/80 text-amber-950 text-[7.5px] font-extrabold tracking-tight shadow-2xs">PENDING S1</span>` : ''}
               </div>
-              ${isAdmin ? `<span class="text-[7.5px] sm:text-[8px] font-bold text-slate-400 block uppercase tracking-wider leading-tight mt-0.5">${unitType}</span>` : ''}
+              ${isAdmin ? `<span class="text-[7.5px] sm:text-[8px] font-bold text-slate-400 block uppercase tracking-wider leading-tight mt-0.5">${escapeHtml(unitType)}</span>` : ''}
             </td>
             <td class="py-1 px-1 md:py-1.5 md:px-1.5 break-words">
-              <span class="text-[9px] md:text-[9.5px] text-slate-950 font-bold uppercase leading-tight block">${job.lokasi || '-'}</span>
+              <span class="text-[9px] md:text-[9.5px] text-slate-950 font-bold uppercase leading-tight block">${escapeHtml(job.lokasi || '-')}</span>
             </td>
             <td class="py-1 px-1 md:px-1.5 text-center align-middle">
               ${renderArmadaCell(job, false)}
@@ -2081,13 +2081,19 @@ function renderManpowerDashboard() {
     return rDate === normTargetDate || r.tanggal === targetRosterDate;
   });
 
-  // Jika personil belum ada data roster HARI INI di memory cache lokal, langsung tarik dari Cloud Supabase secara instan
+  // Jika personil belum ada data roster HARI INI di memory cache lokal, tarik window H-7..H+7 dari Cloud (hemat egress)
   if (!hasTodayUserRoster && uNrp && state.supabaseClient && !state._isFetchingUserRoster) {
     state._isFetchingUserRoster = true;
+    const _baseRDate = new Date((normTargetDate || new Date().toISOString().split('T')[0]) + 'T00:00:00Z');
+    const _rMinD = new Date(_baseRDate); _rMinD.setUTCDate(_rMinD.getUTCDate() - 7);
+    const _rMaxD = new Date(_baseRDate); _rMaxD.setUTCDate(_rMaxD.getUTCDate() + 7);
     state.supabaseClient
       .from('master_roster')
       .select(SUPABASE_ROSTER_COLS)
       .eq('nrp', uNrp)
+      .gte('tanggal', _rMinD.toISOString().split('T')[0])
+      .lte('tanggal', _rMaxD.toISOString().split('T')[0])
+      .limit(30)
       .then(({ data, error }) => {
         state._isFetchingUserRoster = false;
         if (!error && Array.isArray(data) && data.length > 0) {
@@ -2609,7 +2615,7 @@ function renderManpowerDashboard() {
     chartMetaCounts.push({ ach: catAchCount, nonAch: catNonAchCount, pending: catPendCount, total: catTotal });
   });
 
-  if (typeof Chart !== 'undefined') {
+  if (typeof Chart !== 'undefined' && (document.getElementById('chart-health-gauge') || document.getElementById('chart-category-donut'))) {
     try {
       const canvas = document.getElementById('chart-mp-daily-ach');
       if (canvas && canvas.getContext) {
@@ -3458,7 +3464,7 @@ function refreshDashboardData() {
     renderDashboardPicaMatrix();
   }
 
-  if (typeof Chart !== 'undefined') {
+  if (typeof Chart !== 'undefined' && (document.getElementById('chart-health-gauge') || document.getElementById('chart-category-donut'))) {
     try {
       // Semi-Circle Gauge (Operational Health MURNI SCH)
       const gaugeCtx = document.getElementById('chart-health-gauge')?.getContext?.('2d');
@@ -5065,18 +5071,7 @@ async function saveClusterLtAssignment(e) {
     if (!state.clusterLtAssigned) state.clusterLtAssigned = {};
     state.clusterLtAssigned[cluster] = value;
     safeStorage.setItem('SE_CLUSTER_LT', JSON.stringify(state.clusterLtAssigned));
-    if (state.supabaseClient) {
-      try {
-        await state.supabaseClient.from('armada_clusters').upsert({
-          cluster_name: cluster,
-          armada_type: 'LT',
-          assigned_units: value,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'cluster_name,armada_type' });
-      } catch (supaErr) {
-        console.error('[Supabase Upsert Cluster LT Error]', supaErr);
-      }
-    }
+    // Catatan Audit: tabel legacy armada_clusters sudah dihapus (HTTP 404); cukup sinkron ke master_armada.
     // Sinkronkan cluster unit di Master Armada dalam 1 batch query (hemat Log Ingestion)
     const unitsInCluster = value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
     const updatedLtArmadaIds = [];
@@ -5148,18 +5143,7 @@ async function saveClusterWtAssignment(e) {
     if (!state.clusterWtAssigned) state.clusterWtAssigned = {};
     state.clusterWtAssigned[cluster] = value;
     safeStorage.setItem('SE_CLUSTER_WT', JSON.stringify(state.clusterWtAssigned));
-    if (state.supabaseClient) {
-      try {
-        await state.supabaseClient.from('armada_clusters').upsert({
-          cluster_name: cluster,
-          armada_type: 'WT',
-          assigned_units: value,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'cluster_name,armada_type' });
-      } catch (supaErr) {
-        console.error('[Supabase Upsert Cluster WT Error]', supaErr);
-      }
-    }
+    // Catatan Audit: tabel legacy armada_clusters sudah dihapus (HTTP 404); cukup sinkron ke master_armada.
     // Sinkronkan cluster unit di Master Armada dalam 1 batch query (hemat Log Ingestion)
     const unitsInCluster = value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
     const updatedWtArmadaIds = [];

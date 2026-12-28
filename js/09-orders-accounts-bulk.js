@@ -2319,15 +2319,15 @@ function renderUnitsImportPreview() {
     tr.className = 'hover:bg-slate-50 transition font-medium';
     tr.innerHTML = `
       <td class="py-2 px-3 text-center font-mono text-[11px] text-slate-400">${idx + 1}</td>
-      <td class="py-2 px-3 font-bold text-slate-900">${u.type}</td>
-      <td class="py-2 px-3 font-mono font-black text-slate-900">${u.lambung}</td>
+      <td class="py-2 px-3 font-bold text-slate-900">${escapeHtml(u.type)}</td>
+      <td class="py-2 px-3 font-mono font-black text-slate-900">${escapeHtml(u.lambung)}</td>
       <td class="py-2 px-3">
         <span class="inline-block px-2 py-0.2 rounded-full text-[9px] font-bold ${u.kategori === 'coal' ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}">
-          ${u.kategori.toUpperCase()}
+          ${escapeHtml(u.kategori.toUpperCase())}
         </span>
       </td>
       <td class="py-2 px-3">${formatClusterLabel(u.cluster)}</td>
-      <td class="py-2 px-3 font-mono font-bold text-slate-800">${u.lokasi || '-'}</td>
+      <td class="py-2 px-3 font-mono font-bold text-slate-800">${escapeHtml(u.lokasi || '-')}</td>
       <td class="py-2 px-3 text-center">
         <span class="inline-block px-2 py-0.2 rounded-full text-[9px] font-bold ${u.isUpdate ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'}">
           ${u.isUpdate ? 'Update Data' : '+ Unit Baru'}
@@ -3900,24 +3900,26 @@ async function forceSyncAllDataFromSupabase() {
     // Operator lapangan HANYA butuh jadwal operasional aktif (jobs) & riwayat hari ini (~15-20 KB).
     // JANGAN bebani kuota dengan mendownload ribuan baris roster dan kontak ke ponsel operator lapangan!
     // Sinkronisasi data master lengkap (Roster, Kontak, Users) khusus dijalankan jika role Admin / Base Control.
-    const syncTasks = [
-      (typeof loadJobsFromSupabase === 'function' ? loadJobsFromSupabase(true) : Promise.resolve()),
-      (typeof loadJobHistoryFromSupabase === 'function' ? loadJobHistoryFromSupabase(true) : Promise.resolve()),
-      (typeof loadPicaFromSupabase === 'function' ? loadPicaFromSupabase(true) : Promise.resolve()),
-      (typeof loadAirCleanerFromSupabase === 'function' ? loadAirCleanerFromSupabase(true) : Promise.resolve())
-    ];
+    // Tentukan rentang riwayat 1x saja agar tidak terjadi double-fetch job_history saat Sync Manual
+    let histStartArg = null;
+    let histEndArg = null;
     if (state.activeTab === 'dashboard') {
       const dStart = document.getElementById('dash-filter-start')?.value;
       const dEnd = document.getElementById('dash-filter-end')?.value;
-      if (dStart && typeof loadJobHistoryFromSupabase === 'function') {
-        syncTasks.push(loadJobHistoryFromSupabase(true, dStart, dEnd || dStart));
-      }
+      if (dStart) { histStartArg = dStart; histEndArg = dEnd || dStart; }
     } else if (state.activeTab === 'completed') {
       const cStart = document.getElementById('comp-filter-start-date')?.value || state.completedFilterStartDate;
       const cEnd = document.getElementById('comp-filter-end-date')?.value || state.completedFilterEndDate;
-      if (cStart && typeof loadJobHistoryFromSupabase === 'function') {
-        syncTasks.push(loadJobHistoryFromSupabase(true, cStart, cEnd || cStart));
-      }
+      if (cStart) { histStartArg = cStart; histEndArg = cEnd || cStart; }
+    }
+
+    const syncTasks = [
+      (typeof loadJobsFromSupabase === 'function' ? loadJobsFromSupabase(true) : Promise.resolve()),
+      (typeof loadJobHistoryFromSupabase === 'function' ? loadJobHistoryFromSupabase(true, histStartArg, histEndArg) : Promise.resolve()),
+      (typeof loadPicaFromSupabase === 'function' ? loadPicaFromSupabase(true) : Promise.resolve())
+    ];
+    if ((!isFieldOp || state.activeTab === 'air-cleaner-monitor') && typeof loadAirCleanerFromSupabase === 'function') {
+      syncTasks.push(loadAirCleanerFromSupabase(true));
     }
 
     const effToday = (typeof getEffectiveTodayString === 'function') ? getEffectiveTodayString() : new Date().toISOString().split('T')[0];
@@ -3931,11 +3933,17 @@ async function forceSyncAllDataFromSupabase() {
         syncTasks.push(ensureRosterForDate(effToday));
       }
       if (state.currentUser?.nrp && state.supabaseClient) {
+        const _rBase = new Date(effToday + 'T00:00:00Z');
+        const _rMin = new Date(_rBase); _rMin.setUTCDate(_rMin.getUTCDate() - 7);
+        const _rMax = new Date(_rBase); _rMax.setUTCDate(_rMax.getUTCDate() + 7);
         syncTasks.push(
           state.supabaseClient
             .from('master_roster')
             .select(SUPABASE_ROSTER_COLS)
             .eq('nrp', String(state.currentUser.nrp).trim())
+            .gte('tanggal', _rMin.toISOString().split('T')[0])
+            .lte('tanggal', _rMax.toISOString().split('T')[0])
+            .limit(30)
             .then(({ data, error }) => {
               if (!error && Array.isArray(data) && data.length > 0) {
                 const opMap = {};

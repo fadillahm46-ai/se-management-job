@@ -1616,16 +1616,16 @@ function renderCompletedTable() {
 
       <!-- KOLOM 4: NO UNIT (RATA KIRI TENGAH) -->
       <td class="py-2 px-1.5 text-left align-middle break-words">
-        <button type="button" onclick="openJobDetailModal('${job.id}')" class="font-medium text-slate-900 hover:text-emerald-700 text-left cursor-pointer text-[8.5px] md:text-[9px] leading-snug tracking-wide block w-full">
-          ${job.noLambung}
+        <button type="button" onclick="openJobDetailModal('${escapeHtml(job.id)}')" class="font-medium text-slate-900 hover:text-emerald-700 text-left cursor-pointer text-[8.5px] md:text-[9px] leading-snug tracking-wide block w-full">
+          ${escapeHtml(job.noLambung)}
         </button>
-        <span class="hidden md:block text-[8px] text-slate-400 uppercase tracking-tight mt-0.5 text-left">${unitType}</span>
+        <span class="hidden md:block text-[8px] text-slate-400 uppercase tracking-tight mt-0.5 text-left">${escapeHtml(unitType)}</span>
       </td>
 
       <!-- KOLOM 5: CLUSTER & LOKASI (RATA KIRI TENGAH) -->
       <td class="py-2 px-1.5 text-left align-middle break-words">
         <span class="font-medium text-slate-800 text-[8.5px] block leading-tight text-left">${formatClusterLabel(job.cluster)}</span>
-        <span class="text-[8px] text-slate-400 uppercase mt-0.5 block leading-tight text-left">${job.lokasi}</span>
+        <span class="text-[8px] text-slate-400 uppercase mt-0.5 block leading-tight text-left">${escapeHtml(job.lokasi)}</span>
       </td>
 
       <!-- KOLOM REALISASI MODE HP (SETELAH CLUSTER & LOKASI) -->

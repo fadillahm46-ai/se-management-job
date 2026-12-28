@@ -1288,8 +1288,9 @@ function setMiningWeekFilter() {
   refreshDashboardData();
   renderArmadaJobChart();
 
-  // Sinkronkan ulang data realtime secara langsung dari Supabase
-  if (state.supabaseClient && typeof loadJobsFromSupabase === 'function') {
+  // Sinkronkan ulang data realtime hanya jika WebSocket sedang tidak sehat (hemat Log Ingestion)
+  const isRtHealthy = (typeof window.isSupabaseRealtimeHealthy === 'function') && window.isSupabaseRealtimeHealthy();
+  if (!isRtHealthy && state.supabaseClient && typeof loadJobsFromSupabase === 'function') {
     loadJobsFromSupabase();
   }
 
@@ -1428,71 +1429,17 @@ async function handleLoginSubmit(event) {
     await new Promise(resolve => setTimeout(resolve, 350));
 
     let user = null;
+    let serverResponded = false;
     const nrpLower = nrp.toLowerCase();
     const passLower = password.toLowerCase();
 
-    // 1. CEK POOL LOKAL (Hanya untuk akun yang punya password lokal — akun Supabase diverifikasi server via RPC)
-    const activeMockUsers = (typeof MOCK_USERS !== 'undefined' && Array.isArray(MOCK_USERS)) ? MOCK_USERS : [];
-    const activeMasterUsers = (typeof state !== 'undefined' && Array.isArray(state?.masterUsers)) ? state.masterUsers : [];
-    const userPool = [...activeMockUsers, ...activeMasterUsers];
-
-    user = userPool.find(u => {
-      if (!u) return false;
-      const uNrpLower = (u.nrp || '').toLowerCase();
-      const uPass = String(u.password || '').toLowerCase();
-      if (!uPass) return false;
-
-      const matchNrp = (uNrpLower === nrpLower) ||
-        (nrpLower === 'track' && (uNrpLower === 'track' || uNrpLower === 'tim_track')) ||
-        (nrpLower === 'tim_track' && (uNrpLower === 'track' || uNrpLower === 'tim_track')) ||
-        (nrpLower === 'admin' && (uNrpLower === 'admin' || uNrpLower === 'admin01')) ||
-        (nrpLower === 'admin01' && (uNrpLower === 'admin' || uNrpLower === 'admin01')) ||
-        (nrpLower === 'user' && (uNrpLower === 'user' || uNrpLower === 'user01')) ||
-        (nrpLower === 'user01' && (uNrpLower === 'user' || uNrpLower === 'user01')) ||
-        (nrpLower === 'om' && (uNrpLower === 'om' || uNrpLower === 'om1001')) ||
-        (nrpLower === 'om1001' && (uNrpLower === 'om' || uNrpLower === 'om1001')) ||
-        (nrpLower === 'wm' && (uNrpLower === 'wm' || uNrpLower === 'wm2001')) ||
-        (nrpLower === 'wm2001' && (uNrpLower === 'wm' || uNrpLower === 'wm2001')) ||
-        (nrpLower === 'bsc' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
-        (nrpLower === 'bc01' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
-        (nrpLower === 'basecontrol' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
-        (nrpLower === 'cmc' && (uNrpLower === 'cmc' || uNrpLower === 'cmc01')) ||
-        (nrpLower === 'planner' && (uNrpLower === 'planner' || uNrpLower === 'planner01')) ||
-        (nrpLower === 'gl' && (uNrpLower === 'gl' || uNrpLower === 'gl01')) ||
-        (nrpLower === 'gl01' && (uNrpLower === 'gl' || uNrpLower === 'gl01'));
-
-      if (!matchNrp) return false;
-
-      const matchPass = (uPass === passLower) ||
-        (nrpLower === 'track' && password === 'track123') ||
-        (nrpLower === 'tim_track' && password === 'track123') ||
-        (nrpLower === 'admin' && password === 'admin123') ||
-        (nrpLower === 'admin01' && password === 'admin123') ||
-        (nrpLower === 'user' && password === 'user123') ||
-        (nrpLower === 'user01' && password === 'user123') ||
-        (nrpLower === 'om' && password === 'om123') ||
-        (nrpLower === 'om1001' && password === 'om123') ||
-        (nrpLower === 'wm' && password === 'wm123') ||
-        (nrpLower === 'wm2001' && password === 'wm123') ||
-        (nrpLower === 'bsc' && password === 'bsc123') ||
-        (nrpLower === 'bc01' && password === 'bsc123') ||
-        (nrpLower === 'cmc' && password === 'cmc123') ||
-        (nrpLower === 'planner' && password === 'planner123') ||
-        (nrpLower === 'gl' && password === 'gl123') ||
-        (nrpLower === 'gl01' && password === 'gl123') ||
-        (password.toLowerCase() === uNrpLower) ||
-        (password.toLowerCase() === nrpLower);
-
-      return matchPass;
-    });
-
-    // 2. VERIFIKASI SERVER VIA SUPABASE RPC AMAN (tanpa menarik kolom password ke client)
-    if (!user && typeof ensureSupabaseClient === 'function') {
+    // 1. VERIFIKASI UTAMA KE SERVER VIA SUPABASE RPC AMAN (tanpa menarik kolom password ke client)
+    if (typeof ensureSupabaseClient === 'function') {
       ensureSupabaseClient();
     }
-    if (!user && typeof state !== 'undefined' && state.supabaseClient) {
+    if (typeof state !== 'undefined' && state.supabaseClient) {
       try {
-        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500));
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
         let rpcRes = null;
         if (typeof state.supabaseClient.rpc === 'function') {
           try {
@@ -1509,23 +1456,62 @@ async function handleLoginSubmit(event) {
           rpcRes.error.code === '42883' ||
           /verify_user_login|could not find the function|does not exist/i.test(String(rpcRes.error.message || ''))
         ));
-        if (!rpcMissing && !rpcRes.error) {
+        if (!rpcMissing && rpcRes && !rpcRes.error) {
+          serverResponded = true;
           const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
           if (row && row.nrp) user = { ...row };
-        } else {
-          // Fallback kompatibilitas bila skrip supabase_audit_security_wal_opt.sql belum dijalankan
+        } else if (rpcMissing) {
+          // Fallback kompatibilitas bila RPC verify_user_login belum tersedia di Supabase
           const queryPromise = state.supabaseClient
             .from('users')
             .select(SUPABASE_USER_COLS)
             .ilike('nrp', nrp)
             .eq('password', password)
             .maybeSingle();
-          const result = await Promise.race([queryPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500))]);
-          if (result && !result.error && result.data) user = { ...result.data };
+          const result = await Promise.race([queryPromise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))]);
+          if (result && !result.error) {
+            serverResponded = true;
+            if (result.data) user = { ...result.data };
+          }
         }
       } catch (e) {
-        console.warn('[Auth] Supabase query skip/timeout:', e.message);
+        console.warn('[Auth] Supabase query skip/timeout (lanjut fallback offline):', e.message);
       }
+    }
+
+    // 2. FALLBACK OFFLINE SAJA (hanya jika server tidak merespons / benar-benar offline; tanpa backdoor password===nrp)
+    if (!user && !serverResponded) {
+      const activeMockUsers = (typeof MOCK_USERS !== 'undefined' && Array.isArray(MOCK_USERS)) ? MOCK_USERS : [];
+      const activeMasterUsers = (typeof state !== 'undefined' && Array.isArray(state?.masterUsers)) ? state.masterUsers : [];
+      const userPool = [...activeMasterUsers, ...activeMockUsers];
+
+      user = userPool.find(u => {
+        if (!u) return false;
+        const uNrpLower = String(u.nrp || '').toLowerCase().trim();
+        const uPass = String(u.password || '').toLowerCase();
+        if (!uNrpLower || !uPass) return false;
+
+        const matchNrp = (uNrpLower === nrpLower) ||
+          (nrpLower === 'track' && (uNrpLower === 'track' || uNrpLower === 'tim_track')) ||
+          (nrpLower === 'tim_track' && (uNrpLower === 'track' || uNrpLower === 'tim_track')) ||
+          (nrpLower === 'admin' && (uNrpLower === 'admin' || uNrpLower === 'admin01')) ||
+          (nrpLower === 'admin01' && (uNrpLower === 'admin' || uNrpLower === 'admin01')) ||
+          (nrpLower === 'user' && (uNrpLower === 'user' || uNrpLower === 'user01')) ||
+          (nrpLower === 'user01' && (uNrpLower === 'user' || uNrpLower === 'user01')) ||
+          (nrpLower === 'om' && (uNrpLower === 'om' || uNrpLower === 'om1001')) ||
+          (nrpLower === 'om1001' && (uNrpLower === 'om' || uNrpLower === 'om1001')) ||
+          (nrpLower === 'wm' && (uNrpLower === 'wm' || uNrpLower === 'wm2001')) ||
+          (nrpLower === 'wm2001' && (uNrpLower === 'wm' || uNrpLower === 'wm2001')) ||
+          (nrpLower === 'bsc' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
+          (nrpLower === 'bc01' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
+          (nrpLower === 'basecontrol' && (uNrpLower === 'bsc' || uNrpLower === 'bc01' || uNrpLower === 'basecontrol')) ||
+          (nrpLower === 'cmc' && (uNrpLower === 'cmc' || uNrpLower === 'cmc01')) ||
+          (nrpLower === 'planner' && (uNrpLower === 'planner' || uNrpLower === 'planner01')) ||
+          (nrpLower === 'gl' && (uNrpLower === 'gl' || uNrpLower === 'gl01')) ||
+          (nrpLower === 'gl01' && (uNrpLower === 'gl' || uNrpLower === 'gl01'));
+
+        return matchNrp && (uPass === passLower);
+      }) || null;
     }
 
     if (user) {
@@ -2781,21 +2767,21 @@ function renderAdminJobRequests() {
         <div class="text-slate-500 text-[9.5px]">${job.waktu || '-'}</div>
       </td>
       <td class="py-1 px-1.5 md:py-1.5 md:px-2 break-words">
-        <button type="button" onclick="openJobDetailModal('${job.id}')" class="font-black text-slate-900 font-mono ${isWt ? 'hover:text-cyan-700' : 'hover:text-emerald-700'} text-left cursor-pointer text-[14.5px] leading-snug">
-          ${job.noLambung}
+        <button type="button" onclick="openJobDetailModal('${escapeHtml(job.id)}')" class="font-black text-slate-900 font-mono ${isWt ? 'hover:text-cyan-700' : 'hover:text-emerald-700'} text-left cursor-pointer text-[14.5px] leading-snug">
+          ${escapeHtml(job.noLambung)}
         </button>
         <span class="inline-block px-1.5 py-0.2 rounded text-[8px] font-bold ${badgeKondisiClass} ml-1">
-          ${job.kondisi}
+          ${escapeHtml(job.kondisi)}
         </span>
-        ${isAdmin ? `<span class="text-[8px] font-bold text-slate-400 block uppercase tracking-tight leading-tight mt-0.5">${unitType}</span>` : ''}
+        ${isAdmin ? `<span class="text-[8px] font-bold text-slate-400 block uppercase tracking-tight leading-tight mt-0.5">${escapeHtml(unitType)}</span>` : ''}
       </td>
       <td class="py-1 px-1.5 md:py-1.5 md:px-2 break-words">
         <span class="font-bold text-slate-800 text-[10px] block">${formatClusterLabel(job.cluster)}</span>
-        <span class="text-[9.5px] text-slate-500 font-semibold uppercase">${job.lokasi}</span>
+        <span class="text-[9.5px] text-slate-500 font-semibold uppercase">${escapeHtml(job.lokasi)}</span>
       </td>
       <td class="hidden md:table-cell py-1.5 px-2 text-[10px] text-slate-600 break-words">
-        <div class="line-clamp-2">${job.deskripsi || '-'}</div>
-        ${job.namaPemesan ? `<div class="text-[8.5px] text-slate-400 font-semibold mt-0.5">Pemesan: ${job.namaPemesan}</div>` : ''}
+        <div class="line-clamp-2">${escapeHtml(job.deskripsi || '-')}</div>
+        ${job.namaPemesan ? `<div class="text-[8.5px] text-slate-400 font-semibold mt-0.5">Pemesan: ${escapeHtml(job.namaPemesan)}</div>` : ''}
       </td>
       <td class="hidden md:table-cell py-1.5 px-2 text-center">
         ${renderArmadaCell(job, isWt)}

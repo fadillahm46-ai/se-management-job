@@ -2346,6 +2346,10 @@ async function deleteSingleWashingChecklistRow(id) {
 }
 
 async function bulkDeleteWashingChecklistData() {
+  if (typeof isAdminOrPlanner === 'function' && !isAdminOrPlanner()) {
+    showToast('Akses ditolak: Hanya Admin/Planner yang dapat menghapus data ceklist.', 'warning');
+    return;
+  }
   const ids = Array.from(state.selectedWashChecklistDataIds || []);
   if (ids.length === 0) return;
   triggerHaptic(10);
