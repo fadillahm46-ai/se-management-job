@@ -1529,11 +1529,21 @@ function renderWashChecklistMonitorTable() {
       String(job.id || '').includes('UNS') ||
       String(job.targetType || '').toUpperCase() === 'UNSCHEDULED';
     const jobRound = isReq ? 0 : ((typeof getJobWashingRound === 'function') ? getJobWashingRound(job) : 1);
+    const jobCatLower = String(job.cat || '').toLowerCase().trim();
+    const jobIdUpper = String(job.id || job.job_id || job.no_id || job.noId || '').toUpperCase();
+    const isNonCoalSch = !isReq && (
+      jobCatLower === 'non_coal' ||
+      jobCatLower === 'noncoal' ||
+      jobCatLower === 'wnc' ||
+      jobIdUpper.includes('-WNC-')
+    );
 
     // Cari kecocokan di data checklist Supabase
     // Aturan kategori remark Excel (3 tipe: daily, request, service):
     // - Job Request di web (Washing Request & Service) dicocokkan dengan remark 'request' MAUPUN 'service'
-    // - Job Schedule (W1 / W2) di web dicocokkan dengan remark 'daily' (bukan request & bukan service)
+    // - Job Schedule Washing Coal / ROM dicocokkan dengan remark 'daily'
+    // - Job Schedule Washing Non-Coal memprioritaskan remark 'daily', namun jika belum ada maka
+    //   menerima juga remark 'request' atau 'service' pada unit, tanggal, dan shift yang sama.
     const isJobServiceSubType = isReq && (
       String(job.status_final || '').toLowerCase().includes('service') ||
       String(job.status || '').toLowerCase().includes('service') ||
@@ -1564,6 +1574,7 @@ function renderWashChecklistMonitorTable() {
       }
     } else {
       let dailyFallback = null;
+      let nonCoalReqFallback = null;
       for (const c of checklists) {
         if (normWashDate(c.date) !== jobDate) continue;
         const cShift = determineShiftFromRawAndStartTime(c.shift, c.start_time);
@@ -1577,11 +1588,16 @@ function renderWashChecklistMonitorTable() {
             matchedChecklist = c;
             break;
           }
+        } else if (isNonCoalSch && !nonCoalReqFallback) {
+          // Khusus SCH Washing Non-Coal: laporan ceklist 'request' atau 'service' pada unit, tanggal, dan shift yang sama juga dihitung Sudah Ceklist
+          nonCoalReqFallback = c;
         }
       }
-      // Fallback jika tidak menemukan round spesifik: ceklist daily di tanggal & shift & unit yang sama
+      // Prioritas: daily exact round -> daily fallback -> (khusus Non-Coal) request/service fallback
       if (!matchedChecklist && dailyFallback) {
         matchedChecklist = dailyFallback;
+      } else if (!matchedChecklist && isNonCoalSch && nonCoalReqFallback) {
+        matchedChecklist = nonCoalReqFallback;
       }
     }
 
